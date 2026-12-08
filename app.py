@@ -22,8 +22,8 @@ DATABASE_URL = "postgresql://postgres.uftylmfusipvipdvburd:Gasange2026@aws-1-eu-
 # ===================================================================
 # ⚠️ EMAIL CONFIGURATION
 # ===================================================================
-SENDER_EMAIL = "your_gmail_here@gmail.com"      # Replace with your real Gmail
-SENDER_PASSWORD = "abcdefghijklmnop"            # Replace with your 16-letter App Password
+ SENDER_EMAIL = "shmwjnr@gmail.com"
+SENDER_PASSWORD = "psmddwpazsysvfra" 
 # ===================================================================
 
 def get_db():
