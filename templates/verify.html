@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Verify Email - Library System</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="login-box">
+        <h2>📧 Verify Your Email</h2>
+        <p style="font-size: 14px; color: #555; margin-bottom: 20px;">
+            We sent a 6-digit code to <strong>{{ email }}</strong>. Please enter it below.
+        </p>
+        
+        {% if error %}<p style="color:red; margin-bottom: 10px;">{{ error }}</p>{% endif %}
+        {% if success %}<p style="color:green; margin-bottom: 10px;">{{ success }}</p>{% endif %}
+        
+        <form method="POST" action="/verify">
+            <input type="hidden" name="email" value="{{ email }}">
+            <input type="text" name="otp" placeholder="Enter 6-digit code" required maxlength="6" style="text-align: center; font-size: 24px; letter-spacing: 5px;">
+            <button type="submit" style="background: #27ae60;">Verify Code</button>
+        </form>
+        
+        <p style="margin-top: 15px; font-size: 13px;">
+            Didn't get the code? <a href="/register" style="color: #3498db;">Register again</a>
+        </p>
+    </div>
+</body>
+</html>
