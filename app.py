@@ -7,9 +7,7 @@ from datetime import date, timedelta
 import os
 import re
 import random
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+import requests
 
 app = Flask(__name__)
 app.secret_key = 'school_library_secret_key'
@@ -20,10 +18,10 @@ app.secret_key = 'school_library_secret_key'
 DATABASE_URL = "postgresql://postgres.uftylmfusipvipdvburd:Gasange2026@aws-1-eu-central-1.pooler.supabase.com:5432/postgres"
 
 # ===================================================================
-# ⚠️ EMAIL CONFIGURATION
+# EMAIL CONFIGURATION (BREVO API)
 # ===================================================================
- SENDER_EMAIL = "shmwjnr@gmail.com"
-SENDER_PASSWORD = "psmddwpazsysvfra" 
+BREVO_API_KEY = "PASTE_YOUR_BREVO_API_KEY_HERE"   # ⚠️ Paste the xkeysib-... key here
+SENDER_EMAIL = "shmwjnr@gmail.com"                # Your email address
 # ===================================================================
 
 def get_db():
@@ -33,22 +31,26 @@ def get_db():
 
 # ---------- SEND EMAIL FUNCTION ----------
 def send_otp_email(receiver_email, otp_code):
+    url = "https://api.brevo.com/v3/smtp/email"
+    headers = {
+        "accept": "application/json",
+        "api-key": BREVO_API_KEY,
+        "content-type": "application/json"
+    }
+    payload = {
+        "sender": {"name": "School Library", "email": SENDER_EMAIL},
+        "to": [{"email": receiver_email}],
+        "subject": "Library System - Email Verification Code",
+        "htmlContent": f"<html><body><h2>Verify Your Email</h2><p>Your verification code is: <strong>{otp_code}</strong></p></body></html>"
+    }
+    
     try:
-        msg = MIMEMultipart()
-        msg['From'] = SENDER_EMAIL
-        msg['To'] = receiver_email
-        msg['Subject'] = "Library System - Email Verification Code"
-        
-        body = f"Hello,\n\nThank you for registering your school library.\nYour verification code is: {otp_code}\n\nPlease enter this code on the verification page to activate your account."
-        msg.attach(MIMEText(body, 'plain'))
-        
-        server = smtplib.SMTP('smtp.gmail.com', 587)
-        server.starttls()
-        server.login(SENDER_EMAIL, SENDER_PASSWORD)
-        text = msg.as_string()
-        server.sendmail(SENDER_EMAIL, receiver_email, text)
-        server.quit()
-        return True
+        response = requests.post(url, json=payload, headers=headers)
+        if response.status_code == 201:
+            return True
+        else:
+            print(f"Brevo Error: {response.text}")
+            return False
     except Exception as e:
         print(f"Error sending email: {e}")
         return False
@@ -68,7 +70,7 @@ def init_db():
     conn.commit()
     conn.close()
 
-# ---------- AUTHENTICATION & REGISTRATION ----------
+# ---------- AUTHENTICATION ----------
 @app.route('/')
 def index(): return redirect(url_for('login'))
 
@@ -126,7 +128,7 @@ def register():
             if send_otp_email(email, otp):
                 return render_template('verify.html', email=email, success='A verification code has been sent to your email.')
             else:
-                return render_template('register.html', error='Failed to send email. Please try again.')
+                return render_template('register.html', error='Failed to send email. Please check your email address.')
         except psycopg2.IntegrityError:
             conn.rollback()
             return render_template('register.html', error='Email already exists.')
@@ -194,7 +196,7 @@ def delete_school(id):
     conn.close()
     return redirect(url_for('admin_dashboard'))
 
-# ---------- DASHBOARD, BOOKS, STUDENTS, TEACHERS, LOANS, ETC. ----------
+# ---------- DASHBOARD ----------
 @app.route('/dashboard')
 def dashboard():
     if 'school_id' not in session: return redirect(url_for('login'))
@@ -228,6 +230,7 @@ def dashboard():
     conn.close()
     return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
 
+# ---------- BOOKS ----------
 @app.route('/books')
 def books():
     if 'school_id' not in session: return redirect(url_for('login'))
