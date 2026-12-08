@@ -6,6 +6,10 @@ from io import StringIO
 from datetime import date, timedelta
 import os
 import re
+import random
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 app = Flask(__name__)
 app.secret_key = 'school_library_secret_key'
@@ -14,6 +18,12 @@ app.secret_key = 'school_library_secret_key'
 # DATABASE CONNECTION
 # ===================================================================
 DATABASE_URL = "postgresql://postgres.uftylmfusipvipdvburd:Gasange2026@aws-1-eu-central-1.pooler.supabase.com:5432/postgres"
+
+# ===================================================================
+# ⚠️ EMAIL CONFIGURATION
+# ===================================================================
+SENDER_EMAIL = "your_gmail_here@gmail.com"      # Replace with your real Gmail
+SENDER_PASSWORD = "abcdefghijklmnop"            # Replace with your 16-letter App Password
 # ===================================================================
 
 def get_db():
@@ -21,11 +31,33 @@ def get_db():
     conn.cursor_factory = psycopg2.extras.DictCursor
     return conn
 
+# ---------- SEND EMAIL FUNCTION ----------
+def send_otp_email(receiver_email, otp_code):
+    try:
+        msg = MIMEMultipart()
+        msg['From'] = SENDER_EMAIL
+        msg['To'] = receiver_email
+        msg['Subject'] = "Library System - Email Verification Code"
+        
+        body = f"Hello,\n\nThank you for registering your school library.\nYour verification code is: {otp_code}\n\nPlease enter this code on the verification page to activate your account."
+        msg.attach(MIMEText(body, 'plain'))
+        
+        server = smtplib.SMTP('smtp.gmail.com', 587)
+        server.starttls()
+        server.login(SENDER_EMAIL, SENDER_PASSWORD)
+        text = msg.as_string()
+        server.sendmail(SENDER_EMAIL, receiver_email, text)
+        server.quit()
+        return True
+    except Exception as e:
+        print(f"Error sending email: {e}")
+        return False
+
 # ---------- DATABASE SETUP ----------
 def init_db():
     conn = get_db()
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS librarians (id SERIAL PRIMARY KEY, librarian_name TEXT, school_name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, status TEXT DEFAULT 'pending')''')
+    c.execute('''CREATE TABLE IF NOT EXISTS librarians (id SERIAL PRIMARY KEY, librarian_name TEXT, school_name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, status TEXT DEFAULT 'pending', otp_code TEXT, is_verified BOOLEAN DEFAULT FALSE)''')
     c.execute('''CREATE TABLE IF NOT EXISTS books (id SERIAL PRIMARY KEY, school_id INTEGER, title TEXT NOT NULL, author TEXT NOT NULL, isbn TEXT, quantity INTEGER DEFAULT 1, book_code TEXT, condition TEXT, category TEXT, book_type TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS students (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, class_name TEXT, roll_no TEXT UNIQUE)''')
     c.execute('''CREATE TABLE IF NOT EXISTS teachers (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, department TEXT)''')
@@ -36,7 +68,7 @@ def init_db():
     conn.commit()
     conn.close()
 
-# ---------- AUTHENTICATION ----------
+# ---------- AUTHENTICATION & REGISTRATION ----------
 @app.route('/')
 def index(): return redirect(url_for('login'))
 
@@ -57,35 +89,67 @@ def login():
                 session['librarian_name'] = "Master Admin"
                 return redirect(url_for('admin_dashboard'))
             return render_template('login.html', error='Invalid Master Password')
+            
         conn = get_db()
         c = conn.cursor()
         c.execute("SELECT * FROM librarians WHERE email=%s AND password=%s", (email, password))
         librarian = c.fetchone()
         conn.close()
-        if librarian and librarian['status'] == 'approved':
-            session['school_id'] = librarian['id']
-            session['school_name'] = librarian['school_name']
-            session['librarian_name'] = librarian['librarian_name'] or 'Librarian'
-            return redirect(url_for('dashboard'))
-        return render_template('login.html', error='Invalid Email/Password or Pending Approval')
+        
+        if librarian:
+            if not librarian['is_verified']:
+                return render_template('login.html', error='Please verify your email first.')
+            if librarian['status'] == 'approved':
+                session['school_id'] = librarian['id']
+                session['school_name'] = librarian['school_name']
+                session['librarian_name'] = librarian['librarian_name'] or 'Librarian'
+                return redirect(url_for('dashboard'))
+            else:
+                return render_template('login.html', error='Your account is pending approval by the Super Admin.')
+        return render_template('login.html', error='Invalid Email/Password')
     return render_template('login.html')
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if request.method == 'POST':
+        librarian_name = request.form['librarian_name']
+        school_name = request.form['school_name']
+        email = request.form['email']
+        password = request.form['password']
+        otp = str(random.randint(100000, 999999))
+        
         conn = get_db()
         c = conn.cursor()
         try:
-            c.execute("INSERT INTO librarians (librarian_name, school_name, email, password) VALUES (%s, %s, %s, %s)", 
-                         (request.form['librarian_name'], request.form['school_name'], request.form['email'], request.form['password']))
+            c.execute("INSERT INTO librarians (librarian_name, school_name, email, password, otp_code, is_verified) VALUES (%s, %s, %s, %s, %s, FALSE)", (librarian_name, school_name, email, password, otp))
             conn.commit()
-            return render_template('login.html', success='Account created! Wait for approval.')
+            if send_otp_email(email, otp):
+                return render_template('verify.html', email=email, success='A verification code has been sent to your email.')
+            else:
+                return render_template('register.html', error='Failed to send email. Please try again.')
         except psycopg2.IntegrityError:
             conn.rollback()
             return render_template('register.html', error='Email already exists.')
         finally:
             conn.close()
     return render_template('register.html')
+
+@app.route('/verify', methods=['POST'])
+def verify():
+    email = request.form['email']
+    entered_otp = request.form['otp']
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM librarians WHERE email=%s AND otp_code=%s", (email, entered_otp))
+    user = c.fetchone()
+    if user:
+        c.execute("UPDATE librarians SET is_verified=TRUE, otp_code=NULL WHERE email=%s", (email,))
+        conn.commit()
+        conn.close()
+        return render_template('login.html', success='Email verified successfully! Wait for Super Admin approval.')
+    else:
+        conn.close()
+        return render_template('verify.html', email=email, error='Invalid verification code. Please try again.')
 
 @app.route('/logout')
 def logout():
@@ -98,7 +162,7 @@ def admin_dashboard():
     if 'school_id' not in session or session['school_id'] != 0: return redirect(url_for('login'))
     conn = get_db()
     c = conn.cursor()
-    c.execute("SELECT * FROM librarians WHERE status='pending'")
+    c.execute("SELECT * FROM librarians WHERE status='pending' AND is_verified=TRUE")
     pending = c.fetchall()
     c.execute("SELECT * FROM librarians WHERE status='approved'")
     approved = c.fetchall()
@@ -130,7 +194,7 @@ def delete_school(id):
     conn.close()
     return redirect(url_for('admin_dashboard'))
 
-# ---------- DASHBOARD ----------
+# ---------- DASHBOARD, BOOKS, STUDENTS, TEACHERS, LOANS, ETC. ----------
 @app.route('/dashboard')
 def dashboard():
     if 'school_id' not in session: return redirect(url_for('login'))
@@ -164,7 +228,6 @@ def dashboard():
     conn.close()
     return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
 
-# ---------- BOOKS ----------
 @app.route('/books')
 def books():
     if 'school_id' not in session: return redirect(url_for('login'))
@@ -227,7 +290,6 @@ def edit_book(id):
     conn.close()
     return render_template('edit_book.html', book=book)
 
-# ---------- MANAGE COPIES ----------
 @app.route('/manage_copies')
 def manage_copies():
     if 'school_id' not in session: return redirect(url_for('login'))
@@ -235,13 +297,10 @@ def manage_copies():
     title = request.args.get('title')
     category = request.args.get('category')
     book_type = request.args.get('book_type')
-    
     conn = get_db()
     c = conn.cursor()
-    if sid == 0:
-        c.execute("SELECT * FROM books WHERE title=%s AND category=%s AND book_type=%s ORDER BY book_code ASC", (title, category, book_type))
-    else:
-        c.execute("SELECT * FROM books WHERE school_id=%s AND title=%s AND category=%s AND book_type=%s ORDER BY book_code ASC", (sid, title, category, book_type))
+    if sid == 0: c.execute("SELECT * FROM books WHERE title=%s AND category=%s AND book_type=%s ORDER BY book_code ASC", (title, category, book_type))
+    else: c.execute("SELECT * FROM books WHERE school_id=%s AND title=%s AND category=%s AND book_type=%s ORDER BY book_code ASC", (sid, title, category, book_type))
     copies = c.fetchall()
     conn.close()
     return render_template('manage_copies.html', copies=copies, title=title, category=category, book_type=book_type)
@@ -252,7 +311,6 @@ def mark_lost(id):
     title = request.args.get('title')
     category = request.args.get('category')
     book_type = request.args.get('book_type')
-    
     conn = get_db()
     c = conn.cursor()
     c.execute("DELETE FROM books WHERE id=%s", (id,))
@@ -260,32 +318,25 @@ def mark_lost(id):
     conn.close()
     return redirect(url_for('manage_copies', title=title, category=category, book_type=book_type))
 
-# ---------- EDIT & DELETE GROUP ----------
 @app.route('/edit_group', methods=['GET', 'POST'])
 def edit_group():
     if 'school_id' not in session: return redirect(url_for('login'))
-    
     title = request.args.get('title')
     category = request.args.get('category')
     book_type = request.args.get('book_type')
-    
     conn = get_db()
     c = conn.cursor()
-    
     if request.method == 'POST':
         new_qty = int(request.form['quantity'])
         new_title = request.form['title']
         new_author = request.form['author']
         new_category = request.form['category']
         new_book_type = request.form['book_type']
-        
         c.execute("SELECT id, book_code FROM books WHERE title=%s AND category=%s AND book_type=%s ORDER BY id ASC", (title, category, book_type))
         current_books = c.fetchall()
         current_count = len(current_books)
-        
         c.execute("UPDATE books SET title=%s, author=%s, category=%s, book_type=%s WHERE title=%s AND category=%s AND book_type=%s", 
                   (new_title, new_author, new_category, new_book_type, title, category, book_type))
-        
         if new_qty > current_count:
             diff = new_qty - current_count
             prefix = new_title[:2].upper()
@@ -296,22 +347,18 @@ def edit_group():
                         num = int(b['book_code'].split(' ')[1])
                         if num > last_code_num: last_code_num = num
                     except: pass
-            
             for i in range(1, diff + 1):
                 new_code = f"{prefix} {last_code_num + i:02d}"
                 c.execute("INSERT INTO books (school_id, title, author, category, book_type, quantity, book_code, condition) VALUES (%s, %s, %s, %s, %s, 1, %s, 'Good')",
                           (session['school_id'], new_title, new_author, new_category, new_book_type, new_code))
-                          
         elif new_qty < current_count:
             diff = current_count - new_qty
             books_to_delete = current_books[-diff:]
             for b in books_to_delete:
                 c.execute("DELETE FROM books WHERE id=%s", (b['id'],))
-                
         conn.commit()
         conn.close()
         return redirect(url_for('inventory'))
-
     c.execute("SELECT * FROM books WHERE title=%s AND category=%s AND book_type=%s LIMIT 1", (title, category, book_type))
     book = c.fetchone()
     c.execute("SELECT COUNT(*) FROM books WHERE title=%s AND category=%s AND book_type=%s", (title, category, book_type))
@@ -325,7 +372,6 @@ def delete_group():
     title = request.form['title']
     category = request.form['category']
     book_type = request.form['book_type']
-    
     conn = get_db()
     c = conn.cursor()
     c.execute("DELETE FROM books WHERE title=%s AND category=%s AND book_type=%s", (title, category, book_type))
@@ -333,62 +379,48 @@ def delete_group():
     conn.close()
     return redirect(url_for('inventory'))
 
-# ---------- INVENTORY REPORT ----------
 @app.route('/inventory')
 def inventory():
     if 'school_id' not in session: return redirect(url_for('login'))
     sid = session['school_id']
-    
     search_query = request.args.get('search', '')
     page = request.args.get('page', 1, type=int)
     per_page = 15
     offset = (page - 1) * per_page
-
     conn = get_db()
     c = conn.cursor()
-    
     if sid == 0: c.execute("SELECT * FROM books")
     else: c.execute("SELECT * FROM books WHERE school_id=%s", (sid,))
     all_books = c.fetchall()
-    
     classes = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6']
     grid_data = {}
-    
     for b in all_books:
         title_upper = b['title'].upper()
         raw_cat = b['category'].strip().title() if b['category'] and b['category'].strip() else "OTHER"
         if raw_cat.endswith('s') and not raw_cat.endswith('ss'):
             raw_cat = raw_cat[:-1]
         category = raw_cat
-        
         if category == "OTHER":
             if " FOR " in title_upper: category = title_upper.split(" FOR ")[0].strip().title()
             elif " AND " in title_upper: category = title_upper.split(" AND ")[0].strip().title()
             else: category = title_upper.split()[0].title()
-        
         btype = 'SB'
         if b['book_type'] and 'TG' in b['book_type'].upper(): btype = 'TG'
         elif "TEACHER" in title_upper or "TG" in title_upper: btype = 'TG'
-            
         matched_class = "Other"
         for i in range(1, 7):
             if f"S{i}" in title_upper or f"SENIOR {i}" in title_upper or f"SENIOR {['ZERO','ONE','TWO','THREE','FOUR','FIVE','SIX'][i]}" in title_upper:
                 matched_class = f"S{i}"
                 break
-                
         qty = b['quantity']
-        
         if category not in grid_data: grid_data[category] = {}
         if matched_class not in grid_data[category]: grid_data[category][matched_class] = {'SB': 0, 'TG': 0}
         grid_data[category][matched_class][btype] += qty
-
     column_totals = {}
     for cls in classes + ['Other']: column_totals[cls] = {'SB': 0, 'TG': 0}
-    
     row_totals = {}
     total_sb_grand = 0
     total_tg_grand = 0
-    
     for cat, cls_data in grid_data.items():
         row_totals[cat] = {'SB': 0, 'TG': 0}
         for cls, type_data in cls_data.items():
@@ -398,14 +430,12 @@ def inventory():
             row_totals[cat]['TG'] += type_data['TG']
             total_sb_grand += type_data['SB']
             total_tg_grand += type_data['TG']
-
     if sid == 0:
         base_query = "SELECT MIN(id) as id, title, author, isbn, category, book_type, SUM(quantity) as quantity FROM books"
         count_query = "SELECT COUNT(*) FROM (SELECT DISTINCT title, author, isbn, category, book_type FROM books) as grouped"
     else:
         base_query = "SELECT MIN(id) as id, title, author, isbn, category, book_type, SUM(quantity) as quantity FROM books WHERE school_id=%s"
         count_query = "SELECT COUNT(*) FROM (SELECT DISTINCT title, author, isbn, category, book_type FROM books WHERE school_id=%s) as grouped"
-    
     if search_query:
         if sid == 0:
             base_query += " WHERE (title ILIKE %s OR category ILIKE %s OR book_type ILIKE %s)"
@@ -417,20 +447,14 @@ def inventory():
             params = (sid, '%' + search_query + '%', '%' + search_query + '%', '%' + search_query + '%')
     else:
         params = () if sid == 0 else (sid,)
-
     c.execute(count_query, params)
     total_items = c.fetchone()[0]
     total_pages = (total_items + per_page - 1) // per_page
-
     base_query += " GROUP BY title, author, isbn, category, book_type ORDER BY title LIMIT %s OFFSET %s"
     c.execute(base_query, params + (per_page, offset))
     grouped_books = c.fetchall()
-
     conn.close()
-    return render_template('inventory.html', 
-                           grid_data=grid_data, column_totals=column_totals, row_totals=row_totals, 
-                           total_sb=total_sb_grand, total_tg=total_tg_grand, classes=classes, 
-                           grouped_books=grouped_books, search_query=search_query, page=page, total_pages=total_pages)
+    return render_template('inventory.html', grid_data=grid_data, column_totals=column_totals, row_totals=row_totals, total_sb=total_sb_grand, total_tg=total_tg_grand, classes=classes, grouped_books=grouped_books, search_query=search_query, page=page, total_pages=total_pages)
 
 @app.route('/delete_book/<int:id>')
 def delete_book(id):
@@ -471,7 +495,6 @@ def export_books():
         cw.writerow([index, book['title'], book['book_code'] or '', book['author'], book['condition'] or 'Good'])
     return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":"attachment;filename=library_books.csv"})
 
-# ---------- EXPORT INVENTORY ----------
 @app.route('/export_inventory')
 def export_inventory():
     if 'school_id' not in session: return redirect(url_for('login'))
@@ -482,40 +505,30 @@ def export_inventory():
     else: c.execute("SELECT * FROM books WHERE school_id=%s", (sid,))
     books = c.fetchall()
     conn.close()
-    
     classes = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6']
     grid_data = {}
-    
     for b in books:
         title_upper = b['title'].upper()
-        
         raw_cat = b['category'].strip().title() if b['category'] and b['category'].strip() else "OTHER"
         if raw_cat.endswith('s') and not raw_cat.endswith('ss'):
             raw_cat = raw_cat[:-1]
         category = raw_cat
-        
         if category == "OTHER":
             if " FOR " in title_upper: category = title_upper.split(" FOR ")[0].strip().title()
             elif " AND " in title_upper: category = title_upper.split(" AND ")[0].strip().title()
             else: category = title_upper.split()[0].title()
-
         btype = 'TG' if (b['book_type'] and 'TG' in b['book_type'].upper()) or "TEACHER" in title_upper or "TG" in title_upper else 'SB'
-            
         matched_class = "Other"
         for i in range(1, 7):
             if f"S{i}" in title_upper or f"SENIOR {i}" in title_upper or f"SENIOR {['ZERO','ONE','TWO','THREE','FOUR','FIVE','SIX'][i]}" in title_upper:
                 matched_class = f"S{i}"
                 break
-                
         qty = b['quantity']
-        
         if category not in grid_data: grid_data[category] = {}
         if matched_class not in grid_data[category]: grid_data[category][matched_class] = {'SB': 0, 'TG': 0}
         grid_data[category][matched_class][btype] += qty
-
     si = StringIO()
     cw = csv.writer(si)
-    
     header1 = ['NO', 'SUBJECT']
     for cls in classes: header1.extend([cls, ''])
     header1.extend(['Other', '', 'TOTAL'])
@@ -524,7 +537,6 @@ def export_inventory():
     header2.extend(['SB', 'TG', ''])
     cw.writerow(header1)
     cw.writerow(header2)
-    
     row_num = 1
     for cat, cls_data in sorted(grid_data.items()):
         row = [row_num, cat]
@@ -539,7 +551,6 @@ def export_inventory():
         row.extend([o_sb, o_tg, cat_total])
         cw.writerow(row)
         row_num += 1
-        
     return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":"attachment;filename=inventory_matrix.csv"})
 
 # ---------- STUDENTS ----------
@@ -727,11 +738,9 @@ def loans():
         c.execute('''SELECT loans.id, loans.issue_date, loans.due_date, loans.return_date, loans.status, books.title, books.book_code, students.name as student_name, students.class_name, teachers.name as teacher_name, teachers.department
             FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id LEFT JOIN teachers ON loans.teacher_id = teachers.id WHERE loans.school_id = %s ORDER BY loans.id DESC''', (sid,))
     all_loans = c.fetchall()
-    
     processed_active = []
     processed_history = []
     today = date.today()
-    
     for loan in all_loans:
         loan_dict = dict(loan)
         fine = 0
@@ -754,7 +763,6 @@ def loans():
             loan_dict['fine'] = fine
             loan_dict['days_late'] = days_late
             processed_history.append(loan_dict)
-            
     conn.close()
     return render_template('loans.html', books=all_books, students=all_students, teachers=all_teachers, active_loans=processed_active, history_loans=processed_history)
 
@@ -885,7 +893,6 @@ def import_data():
                             quantity = row[3].strip()
                             category = row[4].strip() if len(row) > 4 else None
                             book_type = row[5].strip() if len(row) > 5 else None
-                            
                             c.execute("INSERT INTO books (school_id, title, author, isbn, quantity, category, book_type) VALUES (%s, %s, %s, %s, %s, %s)",
                                       (sid, title, author, isbn, quantity, category, book_type))
                         except Exception: conn.rollback()
@@ -915,11 +922,9 @@ def import_generate_codes():
                 title, author, isbn = row[0].strip(), row[1].strip(), row[2].strip()
                 try: quantity = int(row[3].strip())
                 except ValueError: quantity = 0
-                
                 category = row[4].strip() if len(row) > 4 else None
                 book_type = row[5].strip() if len(row) > 5 else None
                 prefix = title[:2].upper() 
-                
                 for i in range(1, quantity + 1):
                     book_code = f"{prefix} {i:02d}"
                     c.execute("INSERT INTO books (school_id, title, author, isbn, quantity, book_code, condition, category, book_type) VALUES (%s, %s, %s, %s, 1, %s, 'Good', %s, %s)", 
@@ -938,13 +943,10 @@ def reports():
     c = conn.cursor()
     today_str = date.today().strftime("%Y-%m-%d")
     current_month = date.today().strftime("%Y-%m")
-
     where_clause = "" if sid == 0 else "WHERE loans.school_id = %s"
     params = () if sid == 0 else (sid,)
-
     c.execute(f"SELECT loans.id, loans.due_date, books.title, students.name as student_name, students.class_name, teachers.name as teacher_name FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id LEFT JOIN teachers ON loans.teacher_id = teachers.id {where_clause} {'AND' if sid != 0 else 'WHERE'} loans.status = 'issued' AND loans.due_date < %s", (*params, today_str))
     overdue_books_raw = c.fetchall()
-
     overdue_books = []
     today = date.today()
     for row in overdue_books_raw:
@@ -954,10 +956,8 @@ def reports():
         row_dict['days_late'] = days_late
         row_dict['fine'] = days_late * 100
         overdue_books.append(row_dict)
-
     c.execute(f"SELECT COUNT(*) FROM loans {where_clause} {'AND' if sid != 0 else 'WHERE'} issue_date LIKE %s", (*params, f"{current_month}%"))
     monthly_issued = c.fetchone()[0]
-
     c.execute(f"SELECT books.title, COUNT(loans.id) as borrow_count FROM loans JOIN books ON loans.book_id = books.id {where_clause} GROUP BY books.title ORDER BY borrow_count DESC LIMIT 1", params)
     most_borrowed_book = c.fetchone()
     c.execute(f"SELECT students.class_name, COUNT(loans.id) as borrow_count FROM loans JOIN students ON loans.student_id = students.id {where_clause} GROUP BY students.class_name ORDER BY borrow_count DESC LIMIT 1", params)
@@ -966,7 +966,6 @@ def reports():
     top_student = c.fetchone()
     c.execute(f"SELECT teachers.name, teachers.department, COUNT(loans.id) as borrow_count FROM loans JOIN teachers ON loans.teacher_id = teachers.id {where_clause} GROUP BY teachers.id, teachers.name, teachers.department ORDER BY borrow_count DESC LIMIT 1", params)
     top_teacher = c.fetchone()
-
     conn.close()
     return render_template('reports.html', overdue=overdue_books, monthly_count=monthly_issued, most_borrowed=most_borrowed_book, active_class=most_active_class, top_student=top_student, top_teacher=top_teacher)
 
