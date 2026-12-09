@@ -9,15 +9,6 @@ import random
 
 app = Flask(__name__)
 app.secret_key = 'school_library_secret_key'
-@app.context_processor
-def inject_notifications():
-    if 'school_id' in session and session['school_id'] != 0:
-        conn = get_db()
-        c = conn.cursor()
-        notifs = get_notifications(c, session['school_id'])
-        conn.close()
-        return dict(notifications=notifs)
-    return dict(notifications=([], []))
 
 # ===================================================================
 # DATABASE CONNECTION
@@ -28,6 +19,26 @@ def get_db():
     conn = psycopg2.connect(DATABASE_URL, sslmode='require')
     conn.cursor_factory = psycopg2.extras.DictCursor
     return conn
+
+# ---------- HELPER: LOG ACTIVITY ----------
+def log_activity(school_id, message):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("INSERT INTO activity_log (school_id, message) VALUES (%s, %s)", (school_id, message))
+    conn.commit()
+    conn.close()
+
+# ---------- CONTEXT PROCESSOR (Fetches unread count for the bell) ----------
+@app.context_processor
+def inject_notifications():
+    if 'school_id' in session and session['school_id'] != 0:
+        conn = get_db()
+        c = conn.cursor()
+        c.execute("SELECT COUNT(*) FROM activity_log WHERE school_id=%s AND is_read=FALSE", (session['school_id'],))
+        unread_count = c.fetchone()[0]
+        conn.close()
+        return dict(unread_count=unread_count)
+    return dict(unread_count=0)
 
 # ---------- DATABASE SETUP ----------
 def init_db():
@@ -106,23 +117,24 @@ def logout():
     session.clear()
     return redirect(url_for('login'))
 
-# ---------- NOTIFICATIONS LOGIC (Helper Function) ----------
-def get_notifications(c, sid):
-    today_str = date.today().strftime("%Y-%m-%d")
-    # 1. Overdue Books
-    c.execute('''SELECT books.title, students.name as student_name, loans.due_date 
-                 FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id 
-                 WHERE loans.school_id=%s AND loans.status='issued' AND loans.due_date < %s LIMIT 5''', (sid, today_str))
-    overdue = c.fetchall()
+# ---------- NOTIFICATIONS PAGE ----------
+@app.route('/notifications')
+def notifications_page():
+    if 'school_id' not in session or session['school_id'] == 0: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
     
-    # 2. Recent Borrows (Last 3 days)
-    three_days_ago = (date.today() - timedelta(days=3)).strftime("%Y-%m-%d")
-    c.execute('''SELECT books.title, students.name as student_name, loans.issue_date 
-                 FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id 
-                 WHERE loans.school_id=%s AND loans.issue_date >= %s ORDER BY loans.id DESC LIMIT 5''', (sid, three_days_ago))
-    recent = c.fetchall()
+    # Fetch last 50 activities
+    c.execute("SELECT * FROM activity_log WHERE school_id=%s ORDER BY created_at DESC LIMIT 50", (sid,))
+    logs = c.fetchall()
     
-    return overdue, recent
+    # Mark them all as read
+    c.execute("UPDATE activity_log SET is_read=TRUE WHERE school_id=%s", (sid,))
+    conn.commit()
+    conn.close()
+    
+    return render_template('notifications.html', logs=logs)
 
 # ---------- DASHBOARD ----------
 @app.route('/dashboard')
@@ -131,8 +143,6 @@ def dashboard():
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
-    
-    # Counts
     if sid == 0:
         c.execute("SELECT SUM(quantity) FROM books")
         book_count = c.fetchone()[0] or 0
@@ -145,7 +155,6 @@ def dashboard():
         today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE status='issued' AND due_date < %s", (today_str,))
         overdue_count = c.fetchone()[0]
-        notifications = ([], [])
     else:
         c.execute("SELECT SUM(quantity) FROM books WHERE school_id=%s", (sid,))
         book_count = c.fetchone()[0] or 0
@@ -158,10 +167,8 @@ def dashboard():
         today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued' AND due_date < %s", (sid, today_str))
         overdue_count = c.fetchone()[0]
-        notifications = get_notifications(c, sid)
-        
     conn.close()
-    return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count, notifications=notifications)
+    return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
 
 # ---------- BOOKS ----------
 @app.route('/books')
@@ -208,6 +215,7 @@ def add_book():
                   (sid, title, author, isbn, f"{prefix} {i:02d}"))
     conn.commit()
     conn.close()
+    log_activity(sid, f"You added {quantity} copies of '{title}'")
     return redirect(url_for('books'))
 
 @app.route('/edit_book/<int:id>', methods=['GET', 'POST'])
@@ -249,9 +257,12 @@ def mark_lost(id):
     book_type = request.args.get('book_type')
     conn = get_db()
     c = conn.cursor()
+    c.execute("SELECT book_code FROM books WHERE id=%s", (id,))
+    code = c.fetchone()['book_code']
     c.execute("DELETE FROM books WHERE id=%s", (id,))
     conn.commit()
     conn.close()
+    log_activity(session['school_id'], f"You marked '{title}' ({code}) as LOST")
     return redirect(url_for('manage_copies', title=title, category=category, book_type=book_type))
 
 @app.route('/edit_group', methods=['GET', 'POST'])
@@ -313,6 +324,7 @@ def delete_group():
     c.execute("DELETE FROM books WHERE title=%s AND category=%s AND book_type=%s", (title, category, book_type))
     conn.commit()
     conn.close()
+    log_activity(session['school_id'], f"You deleted ALL copies of '{title}'")
     return redirect(url_for('inventory'))
 
 @app.route('/inventory')
@@ -412,6 +424,7 @@ def delete_all_books():
     else: c.execute("DELETE FROM books WHERE school_id=%s", (sid,))
     conn.commit()
     conn.close()
+    log_activity(sid, "You deleted ALL books in the system")
     return redirect(url_for('books'))
 
 @app.route('/export_books')
@@ -541,6 +554,7 @@ def add_student_class(class_name):
         conn.commit()
     except psycopg2.IntegrityError: conn.rollback()
     conn.close()
+    log_activity(sid, f"You added student '{request.form['name']}' to {class_name}")
     return redirect(url_for('class_students', class_name=class_name))
 
 @app.route('/edit_student/<int:id>', methods=['GET', 'POST'])
@@ -582,6 +596,7 @@ def delete_all_students():
     else: c.execute("DELETE FROM students WHERE school_id=%s", (sid,))
     conn.commit()
     conn.close()
+    log_activity(sid, "You deleted ALL students in the system")
     return redirect(url_for('students'))
 
 @app.route('/delete_class_students/<class_name>')
@@ -594,6 +609,7 @@ def delete_class_students(class_name):
     else: c.execute("DELETE FROM students WHERE school_id=%s AND class_name=%s", (sid, class_name))
     conn.commit()
     conn.close()
+    log_activity(sid, f"You deleted ALL students in {class_name}")
     return redirect(url_for('students'))
 
 @app.route('/export_students')
@@ -663,6 +679,7 @@ def add_teacher():
     c.execute("INSERT INTO teachers (school_id, name, department) VALUES (%s, %s, %s)", (sid, request.form['name'], request.form['department']))
     conn.commit()
     conn.close()
+    log_activity(sid, f"You added teacher '{request.form['name']}'")
     return redirect(url_for('teachers'))
 
 @app.route('/delete_teacher/<int:id>')
@@ -714,7 +731,7 @@ def loans():
             due_date = date.fromisoformat(loan_dict['due_date'])
             if today > due_date:
                 days_late = (today - due_date).days
-                fine = days_late * 100
+                fine = days_late * session.get('fine_amount', 100)
             loan_dict['fine'] = fine
             loan_dict['days_late'] = days_late
             processed_active.append(loan_dict)
@@ -724,7 +741,7 @@ def loans():
                 return_date = date.fromisoformat(loan_dict['return_date'])
                 if return_date > due_date:
                     days_late = (return_date - due_date).days
-                    fine = days_late * 100
+                    fine = days_late * session.get('fine_amount', 100)
             loan_dict['fine'] = fine
             loan_dict['days_late'] = days_late
             processed_history.append(loan_dict)
@@ -741,13 +758,29 @@ def issue_book():
     due = today + timedelta(days=14)
     conn = get_db()
     c = conn.cursor()
+    
+    # Get book title for log
+    c.execute("SELECT title FROM books WHERE id=%s", (book_id,))
+    book_title = c.fetchone()['title']
+    
     if borrower_type == 'student':
-        c.execute("INSERT INTO loans (school_id, book_id, student_id, issue_date, due_date, status) VALUES (%s, %s, %s, %s, %s, 'issued')", (sid, book_id, request.form.get('student_id'), today.strftime("%Y-%m-%d"), due.strftime("%Y-%m-%d")))
+        student_id = request.form.get('student_id')
+        c.execute("SELECT name, class_name FROM students WHERE id=%s", (student_id,))
+        s = c.fetchone()
+        borrower_name = f"{s['name']} ({s['class_name']})"
+        c.execute("INSERT INTO loans (school_id, book_id, student_id, issue_date, due_date, status) VALUES (%s, %s, %s, %s, %s, 'issued')", (sid, book_id, student_id, today.strftime("%Y-%m-%d"), due.strftime("%Y-%m-%d")))
     else:
-        c.execute("INSERT INTO loans (school_id, book_id, teacher_id, issue_date, due_date, status) VALUES (%s, %s, %s, %s, %s, 'issued')", (sid, book_id, request.form.get('teacher_id'), today.strftime("%Y-%m-%d"), due.strftime("%Y-%m-%d")))
+        teacher_id = request.form.get('teacher_id')
+        c.execute("SELECT name FROM teachers WHERE id=%s", (teacher_id,))
+        t = c.fetchone()
+        borrower_name = f"Teacher {t['name']}"
+        c.execute("INSERT INTO loans (school_id, book_id, teacher_id, issue_date, due_date, status) VALUES (%s, %s, %s, %s, %s, 'issued')", (sid, book_id, teacher_id, today.strftime("%Y-%m-%d"), due.strftime("%Y-%m-%d")))
+        
     c.execute("UPDATE books SET quantity = quantity - 1 WHERE id = %s", (book_id,))
     conn.commit()
     conn.close()
+    
+    log_activity(sid, f"{borrower_name} borrowed '{book_title}'")
     return redirect(url_for('loans'))
 
 @app.route('/return_book/<int:id>')
@@ -755,16 +788,27 @@ def return_book(id):
     if 'school_id' not in session: return redirect(url_for('login'))
     conn = get_db()
     c = conn.cursor()
-    c.execute("SELECT book_id FROM loans WHERE id=%s", (id,))
+    c.execute("SELECT book_id, student_id, teacher_id FROM loans WHERE id=%s", (id,))
     loan = c.fetchone()
     if loan:
         book_id = loan['book_id']
+        c.execute("SELECT title FROM books WHERE id=%s", (book_id,))
+        book_title = c.fetchone()['title']
+        
+        if loan['student_id']:
+            c.execute("SELECT name FROM students WHERE id=%s", (loan['student_id'],))
+            borrower_name = c.fetchone()['name']
+        else:
+            c.execute("SELECT name FROM teachers WHERE id=%s", (loan['teacher_id'],))
+            borrower_name = "Teacher " + c.fetchone()['name']
+            
         c.execute("UPDATE loans SET status='returned', return_date=%s WHERE id=%s", (date.today().strftime("%Y-%m-%d"), id))
         c.execute("SELECT id FROM reservations WHERE book_id=%s AND status='pending' ORDER BY id ASC LIMIT 1", (book_id,))
         reservation = c.fetchone()
         if reservation: c.execute("UPDATE reservations SET status='ready' WHERE id=%s", (reservation['id'],))
         c.execute("UPDATE books SET quantity = quantity + 1 WHERE id=%s", (book_id,))
         conn.commit()
+        log_activity(session['school_id'], f"{borrower_name} returned '{book_title}'")
     conn.close()
     return redirect(url_for('loans'))
 
@@ -868,6 +912,7 @@ def import_data():
                         except psycopg2.IntegrityError: conn.rollback()
             conn.commit()
             conn.close()
+            log_activity(sid, f"You imported data via CSV ({import_type})")
             return redirect(url_for('import_data', success='true'))
     return render_template('import.html')
 
@@ -896,6 +941,7 @@ def import_generate_codes():
                               (sid, title, author, isbn, book_code, category, book_type))
         conn.commit()
         conn.close()
+        log_activity(sid, f"You imported books via CSV with auto-generated codes")
         return redirect(url_for('import_data', success='true'))
     return redirect(url_for('import_data'))
 
@@ -919,7 +965,7 @@ def reports():
         due_date_obj = date.fromisoformat(row_dict['due_date'])
         days_late = (today - due_date_obj).days
         row_dict['days_late'] = days_late
-        row_dict['fine'] = days_late * 100
+        row_dict['fine'] = days_late * session.get('fine_amount', 100)
         overdue_books.append(row_dict)
     c.execute(f"SELECT COUNT(*) FROM loans {where_clause} {'AND' if sid != 0 else 'WHERE'} issue_date LIKE %s", (*params, f"{current_month}%"))
     monthly_issued = c.fetchone()[0]
@@ -952,7 +998,7 @@ def export_overdue():
         detail = row['class_name'] if row['class_name'] else 'Teacher'
         due_date_obj = date.fromisoformat(row['due_date'])
         days_late = (date.today() - due_date_obj).days
-        fine = days_late * 100
+        fine = days_late * session.get('fine_amount', 100)
         cw.writerow([row['title'], borrower, detail, row['due_date'], days_late, fine])
     return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":"attachment;filename=overdue_books.csv"})
 
