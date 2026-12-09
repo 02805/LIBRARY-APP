@@ -3,21 +3,24 @@
 {% block content %}
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
     <h2>📦 School Books Inventory</h2>
-    <div>
-        <a href="/export_inventory" style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬇️ Download Inventory CSV</a>
+    <div class="no-print">
+        <a href="/export_inventory" style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬇️ Download CSV</a>
         <a href="/paper_inventory" style="background:#2ecc71; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold; margin-left: 10px;">📄 Enter Paper Inventory</a>
+        <button onclick="window.print()" style="background:#3498db; color:white; padding:10px 15px; border:none; border-radius:5px; font-weight:bold; margin-left: 10px; cursor:pointer;">🖨️ Download PDF</button>
     </div>
 </div>
 
 <!-- Tab Buttons -->
-<div style="display: flex; gap: 10px; margin-bottom: 20px;">
+<div style="display: flex; gap: 10px; margin-bottom: 20px;" class="no-print">
     <button id="tab-btn-grid" class="tab-btn active" onclick="openTab('tab-grid')" style="padding: 10px 20px; font-size: 16px; font-weight: bold; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer;">📊 Summary Grid</button>
     <button id="tab-btn-books" class="tab-btn" onclick="openTab('tab-books')" style="padding: 10px 20px; font-size: 16px; font-weight: bold; background: #bdc3c7; color: #333; border: none; border-radius: 5px; cursor: pointer;">📚 Manage Books</button>
 </div>
 
-<!-- TAB 1: SUMMARY GRID -->
+<!-- TAB 1: SUMMARY GRID (The Printable Report) -->
 <div id="tab-grid" class="tab-content" style="display: block;">
     <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); overflow-x: auto;">
+        
+        <!-- Main Grid Table -->
         <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 13px;">
             <thead>
                 <tr style="background: #2c3e50; color: white;">
@@ -67,10 +70,40 @@
                 </tr>
             </tfoot>
         </table>
+        
+        <!-- Other Books Section -->
+        <div style="margin-top: 30px; font-size: 15px;">
+            <h3 style="margin-bottom: 10px; font-size: 16px;">OTHER BOOKS</h3>
+            <ul style="list-style-type: none; padding-left: 0; line-height: 1.8;">
+                <li><strong>1. Readers:</strong> {{ other_books[0]['quantity'] if other_books and other_books|length > 0 else 0 }}</li>
+                <li><strong>2. Dictionaries:</strong> {{ other_books[1]['quantity'] if other_books and other_books|length > 1 else 0 }}</li>
+                <li><strong>3. Reference Books:</strong> {{ other_books[2]['ref_books'] if other_books and other_books|length > 2 else 0 }}</li>
+            </ul>
+        </div>
+
+        <!-- Summary Section -->
+        <div style="margin-top: 40px;">
+            <h3 style="margin-bottom: 10px; font-size: 16px;">SUMMARY OF GRAND TOTALS BY CLASS</h3>
+            <table style="width: 50%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                <tr style="background: #34495e; color: white;">
+                    <th style="padding: 8px; border: 1px solid #ddd;">Class</th>
+                    <th style="padding: 8px; border: 1px solid #ddd;">Total SB</th>
+                    <th style="padding: 8px; border: 1px solid #ddd;">Total TG</th>
+                </tr>
+                {% for cls in classes %}
+                <tr>
+                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Senior {{ cls[1] }}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd; color: #3498db;">{{ class_summary[cls]['SB'] }}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd; color: #e67e22;">{{ class_summary[cls]['TG'] }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+
     </div>
 </div>
 
-<!-- TAB 2: MANAGE BOOKS -->
+<!-- TAB 2: MANAGE BOOKS (Remains the same) -->
 <div id="tab-books" class="tab-content" style="display: none;">
     <form method="GET" action="/inventory" class="add-form" style="background: #e8f4f8; margin-bottom: 20px;">
         <input type="hidden" name="tab" value="books">
@@ -130,6 +163,16 @@
 <style>
     .tab-content { animation: fadeIn 0.3s; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    
+    /* Print Styles */
+    @media print {
+        .no-print { display: none !important; }
+        nav, .welcome-banner, footer { display: none !important; }
+        #tab-books { display: none !important; }
+        #tab-grid { display: block !important; box-shadow: none !important; padding: 0 !important; }
+        body { background: white; }
+        main { padding: 0; max-width: 100%; }
+    }
 </style>
 
 <script>
