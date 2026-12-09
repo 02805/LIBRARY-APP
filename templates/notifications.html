@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto;">
+    <h2>🔔 Activity Log</h2>
+    <p style="color: gray; margin-bottom: 20px;">All recent actions by you and your library staff.</p>
+
+    <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+        {% for log in logs %}
+            <div style="padding: 15px 0; border-bottom: 1px solid #eee;">
+                <p style="margin: 0; font-size: 15px; color: #333;">
+                    {{ log.message }}
+                </p>
+                <p style="margin: 5px 0 0 0; font-size: 12px; color: #999;">
+                    {{ log.created_at.strftime('%b %d, %Y - %H:%M') }}
+                </p>
+            </div>
+        {% else %}
+            <p style="text-align: center; color: gray; padding: 20px;">No activity yet.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
