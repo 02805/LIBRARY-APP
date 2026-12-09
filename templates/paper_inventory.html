@@ -35,13 +35,11 @@
                 
                 {% for subj in subjects %}
                 <tr style="border-bottom: 1px solid #eee;">
-                    <!-- Widened the subject column -->
                     <td style="padding: 5px; border: 1px solid #ddd;"><input type="text" name="subject[]" value="{{ subj }}" readonly style="width: 100%; padding: 8px; border: none; background: #f9f9f9; font-weight: bold; font-size: 14px;"></td>
                     {% for i in range(1, 7) %}
                     <td style="padding: 5px; border: 1px solid #ddd;"><input type="number" name="s{{i}}_sb[]" class="calc-sb" value="0" min="0" style="width: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; text-align: center;"></td>
                     <td style="padding: 5px; border: 1px solid #ddd;"><input type="number" name="s{{i}}_tg[]" class="calc-tg" value="0" min="0" style="width: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; text-align: center;"></td>
                     {% endfor %}
-                    <!-- Added row totals -->
                     <td style="padding: 5px; border: 1px solid #ddd;"><span class="row-total-sb" style="font-weight: bold; color: #27ae60; font-size: 16px;">0</span></td>
                     <td style="padding: 5px; border: 1px solid #ddd;"><span class="row-total-tg" style="font-weight: bold; color: #d35400; font-size: 16px;">0</span></td>
                 </tr>
@@ -51,15 +49,19 @@
         
         <hr style="margin: 30px 0; border: 0; border-top: 2px dashed #ccc;">
         
-        <h3>📖 Other Books (Readers & Dictionaries)</h3>
-        <div style="display: flex; gap: 20px; margin-top: 10px;">
+        <h3>📖 Other Books</h3>
+        <div style="display: flex; gap: 20px; margin-top: 10px; flex-wrap: wrap;">
             <div>
                 <label style="font-weight: bold; font-size: 14px;">Readers:</label><br>
-                <input type="number" name="readers_qty" value="119" min="0" style="width: 100px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                <input type="number" name="readers_qty" value="119" min="0" style="width: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
             </div>
             <div>
                 <label style="font-weight: bold; font-size: 14px;">Dictionaries:</label><br>
-                <input type="number" name="dictionaries_qty" value="16" min="0" style="width: 100px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                <input type="number" name="dictionaries_qty" value="16" min="0" style="width: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+            </div>
+            <div>
+                <label style="font-weight: bold; font-size: 14px;">Reference Books:</label><br>
+                <input type="number" name="ref_qty" value="0" min="0" style="width: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
             </div>
         </div>
 
@@ -75,7 +77,6 @@
     <a href="/generate_from_paper" style="display: inline-block; padding: 12px 25px; background: #e67e22; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">⚡ Generate Codes from Paper</a>
 </div>
 
-<!-- JavaScript to calculate row totals automatically -->
 <script>
     function calculateTotals() {
         var rows = document.querySelectorAll('#table-body tr');
@@ -96,13 +97,12 @@
         });
     }
 
-    // Add event listeners to all inputs to recalculate on change
     document.addEventListener('DOMContentLoaded', function() {
         var inputs = document.querySelectorAll('#table-body input[type="number"]');
         inputs.forEach(function(input) {
             input.addEventListener('input', calculateTotals);
         });
-        calculateTotals(); // Calculate on page load
+        calculateTotals();
     });
 </script>
 {% endblock %}
