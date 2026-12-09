@@ -5,9 +5,7 @@ import csv
 from io import StringIO
 from datetime import date, timedelta
 import os
-import re
 import random
-import requests
 
 app = Flask(__name__)
 app.secret_key = 'school_library_secret_key'
@@ -17,50 +15,17 @@ app.secret_key = 'school_library_secret_key'
 # ===================================================================
 DATABASE_URL = "postgresql://postgres.uftylmfusipvipdvburd:Gasange2026@aws-1-eu-central-1.pooler.supabase.com:5432/postgres"
 
-# ===================================================================
-# EMAIL CONFIGURATION (BREVO API)
-# ===================================================================
-BREVO_API_KEY = " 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"    
-SENDER_EMAIL = "shmwjnr@gmail.com"               
-# ===================================================================
-
 def get_db():
     conn = psycopg2.connect(DATABASE_URL, sslmode='require')
     conn.cursor_factory = psycopg2.extras.DictCursor
     return conn
 
-# ---------- SEND EMAIL FUNCTION ----------
-def send_otp_email(receiver_email, otp_code):
-    url = "https://api.brevo.com/v3/smtp/email"
-    headers = {
-        "accept": "application/json",
-        "api-key": BREVO_API_KEY,
-        "content-type": "application/json"
-    }
-    payload = {
-        "sender": {"name": "School Library", "email": SENDER_EMAIL},
-        "to": [{"email": receiver_email}],
-        "subject": "Library System - Email Verification Code",
-        "htmlContent": f"<html><body><h2>Verify Your Email</h2><p>Your verification code is: <strong>{otp_code}</strong></p></body></html>"
-    }
-    
-    try:
-        response = requests.post(url, json=payload, headers=headers)
-        if response.status_code == 201:
-            return True
-        else:
-            print(f"Brevo Error: {response.text}")
-            return False
-    except Exception as e:
-        print(f"Error sending email: {e}")
-        return False
-
 # ---------- DATABASE SETUP ----------
 def init_db():
     conn = get_db()
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS librarians (id SERIAL PRIMARY KEY, librarian_name TEXT, school_name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, status TEXT DEFAULT 'pending', otp_code TEXT, is_verified BOOLEAN DEFAULT FALSE)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS books (id SERIAL PRIMARY KEY, school_id INTEGER, title TEXT NOT NULL, author TEXT NOT NULL, isbn TEXT, quantity INTEGER DEFAULT 1, book_code TEXT, condition TEXT, category TEXT, book_type TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS librarians (id SERIAL PRIMARY KEY, librarian_name TEXT, school_name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, status TEXT DEFAULT 'pending', is_verified BOOLEAN DEFAULT TRUE, fine_amount INTEGER DEFAULT 100)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS books (id SERIAL PRIMARY KEY, school_id INTEGER, title TEXT NOT NULL, author TEXT NOT NULL, isbn TEXT, quantity INTEGER DEFAULT 1, book_code TEXT, condition TEXT DEFAULT 'Good', category TEXT, book_type TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS students (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, class_name TEXT, roll_no TEXT UNIQUE)''')
     c.execute('''CREATE TABLE IF NOT EXISTS teachers (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, department TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS loans (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, teacher_id INTEGER, issue_date TEXT, due_date TEXT, return_date TEXT, status TEXT DEFAULT 'issued')''')
@@ -99,12 +64,11 @@ def login():
         conn.close()
         
         if librarian:
-            if not librarian['is_verified']:
-                return render_template('login.html', error='Please verify your email first.')
             if librarian['status'] == 'approved':
                 session['school_id'] = librarian['id']
                 session['school_name'] = librarian['school_name']
                 session['librarian_name'] = librarian['librarian_name'] or 'Librarian'
+                session['fine_amount'] = librarian['fine_amount'] or 100
                 return redirect(url_for('dashboard'))
             else:
                 return render_template('login.html', error='Your account is pending approval by the Super Admin.')
@@ -114,21 +78,13 @@ def login():
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if request.method == 'POST':
-        librarian_name = request.form['librarian_name']
-        school_name = request.form['school_name']
-        email = request.form['email']
-        password = request.form['password']
-        otp = str(random.randint(100000, 999999))
-        
         conn = get_db()
         c = conn.cursor()
         try:
-            c.execute("INSERT INTO librarians (librarian_name, school_name, email, password, otp_code, is_verified) VALUES (%s, %s, %s, %s, %s, FALSE)", (librarian_name, school_name, email, password, otp))
+            c.execute("INSERT INTO librarians (librarian_name, school_name, email, password, is_verified) VALUES (%s, %s, %s, %s, TRUE)", 
+                         (request.form['librarian_name'], request.form['school_name'], request.form['email'], request.form['password']))
             conn.commit()
-            if send_otp_email(email, otp):
-                return render_template('verify.html', email=email, success='A verification code has been sent to your email.')
-            else:
-                return render_template('register.html', error='Failed to send email. Please check your email address.')
+            return render_template('login.html', success='Account created! Wait for Super Admin approval.')
         except psycopg2.IntegrityError:
             conn.rollback()
             return render_template('register.html', error='Email already exists.')
@@ -136,65 +92,28 @@ def register():
             conn.close()
     return render_template('register.html')
 
-@app.route('/verify', methods=['POST'])
-def verify():
-    email = request.form['email']
-    entered_otp = request.form['otp']
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM librarians WHERE email=%s AND otp_code=%s", (email, entered_otp))
-    user = c.fetchone()
-    if user:
-        c.execute("UPDATE librarians SET is_verified=TRUE, otp_code=NULL WHERE email=%s", (email,))
-        conn.commit()
-        conn.close()
-        return render_template('login.html', success='Email verified successfully! Wait for Super Admin approval.')
-    else:
-        conn.close()
-        return render_template('verify.html', email=email, error='Invalid verification code. Please try again.')
-
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login'))
 
-# ---------- SUPER ADMIN ----------
-@app.route('/admin_dashboard')
-def admin_dashboard():
-    if 'school_id' not in session or session['school_id'] != 0: return redirect(url_for('login'))
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM librarians WHERE status='pending' AND is_verified=TRUE")
-    pending = c.fetchall()
-    c.execute("SELECT * FROM librarians WHERE status='approved'")
-    approved = c.fetchall()
-    conn.close()
-    return render_template('admin_dashboard.html', pending=pending, approved=approved)
-
-@app.route('/approve_school/<int:id>')
-def approve_school(id):
-    if 'school_id' not in session or session['school_id'] != 0: return redirect(url_for('login'))
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("UPDATE librarians SET status='approved' WHERE id=%s", (id,))
-    conn.commit()
-    conn.close()
-    return redirect(url_for('admin_dashboard'))
-
-@app.route('/delete_school/<int:id>')
-def delete_school(id):
-    if 'school_id' not in session or session['school_id'] != 0: return redirect(url_for('login'))
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("DELETE FROM librarians WHERE id=%s", (id,))
-    c.execute("DELETE FROM books WHERE school_id=%s", (id,))
-    c.execute("DELETE FROM students WHERE school_id=%s", (id,))
-    c.execute("DELETE FROM teachers WHERE school_id=%s", (id,))
-    c.execute("DELETE FROM loans WHERE school_id=%s", (id,))
-    c.execute("DELETE FROM reservations WHERE school_id=%s", (id,))
-    conn.commit()
-    conn.close()
-    return redirect(url_for('admin_dashboard'))
+# ---------- NOTIFICATIONS LOGIC (Helper Function) ----------
+def get_notifications(c, sid):
+    today_str = date.today().strftime("%Y-%m-%d")
+    # 1. Overdue Books
+    c.execute('''SELECT books.title, students.name as student_name, loans.due_date 
+                 FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id 
+                 WHERE loans.school_id=%s AND loans.status='issued' AND loans.due_date < %s LIMIT 5''', (sid, today_str))
+    overdue = c.fetchall()
+    
+    # 2. Recent Borrows (Last 3 days)
+    three_days_ago = (date.today() - timedelta(days=3)).strftime("%Y-%m-%d")
+    c.execute('''SELECT books.title, students.name as student_name, loans.issue_date 
+                 FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id 
+                 WHERE loans.school_id=%s AND loans.issue_date >= %s ORDER BY loans.id DESC LIMIT 5''', (sid, three_days_ago))
+    recent = c.fetchall()
+    
+    return overdue, recent
 
 # ---------- DASHBOARD ----------
 @app.route('/dashboard')
@@ -203,6 +122,8 @@ def dashboard():
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
+    
+    # Counts
     if sid == 0:
         c.execute("SELECT SUM(quantity) FROM books")
         book_count = c.fetchone()[0] or 0
@@ -215,6 +136,7 @@ def dashboard():
         today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE status='issued' AND due_date < %s", (today_str,))
         overdue_count = c.fetchone()[0]
+        notifications = ([], [])
     else:
         c.execute("SELECT SUM(quantity) FROM books WHERE school_id=%s", (sid,))
         book_count = c.fetchone()[0] or 0
@@ -227,8 +149,10 @@ def dashboard():
         today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued' AND due_date < %s", (sid, today_str))
         overdue_count = c.fetchone()[0]
+        notifications = get_notifications(c, sid)
+        
     conn.close()
-    return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
+    return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count, notifications=notifications)
 
 # ---------- BOOKS ----------
 @app.route('/books')
@@ -651,6 +575,35 @@ def delete_all_students():
     conn.close()
     return redirect(url_for('students'))
 
+@app.route('/delete_class_students/<class_name>')
+def delete_class_students(class_name):
+    if 'school_id' not in session: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    if sid == 0: c.execute("DELETE FROM students WHERE class_name=%s", (class_name,))
+    else: c.execute("DELETE FROM students WHERE school_id=%s AND class_name=%s", (sid, class_name))
+    conn.commit()
+    conn.close()
+    return redirect(url_for('students'))
+
+@app.route('/export_students')
+def export_students():
+    if 'school_id' not in session: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    if sid == 0: c.execute("SELECT * FROM students ORDER BY class_name, name")
+    else: c.execute("SELECT * FROM students WHERE school_id=%s ORDER BY class_name, name", (sid,))
+    students = c.fetchall()
+    conn.close()
+    si = StringIO()
+    cw = csv.writer(si)
+    cw.writerow(['Name', 'Class', 'Roll No'])
+    for s in students:
+        cw.writerow([s['name'], s['class_name'], s['roll_no']])
+    return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":"attachment;filename=students_list.csv"})
+
 @app.route('/export_class_history/<class_name>')
 def export_class_history(class_name):
     if 'school_id' not in session: return redirect(url_for('login'))
@@ -1021,7 +974,7 @@ def profile():
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
-    c.execute("SELECT librarian_name, school_name, email, password FROM librarians WHERE id=%s", (sid,))
+    c.execute("SELECT librarian_name, school_name, email, password, fine_amount FROM librarians WHERE id=%s", (sid,))
     user = c.fetchone()
     conn.close()
     return render_template('profile.html', user=user)
@@ -1036,6 +989,19 @@ def update_password():
     c.execute("UPDATE librarians SET password=%s WHERE id=%s", (new_password, sid))
     conn.commit()
     conn.close()
+    return redirect(url_for('profile'))
+
+@app.route('/update_fine', methods=['POST'])
+def update_fine():
+    if 'school_id' not in session or session['school_id'] == 0: return redirect(url_for('login'))
+    new_fine = int(request.form['fine_amount'])
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("UPDATE librarians SET fine_amount=%s WHERE id=%s", (new_fine, sid))
+    conn.commit()
+    conn.close()
+    session['fine_amount'] = new_fine
     return redirect(url_for('profile'))
 
 # ---------- RUN ----------
