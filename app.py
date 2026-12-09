@@ -28,7 +28,7 @@ def log_activity(school_id, message):
     conn.commit()
     conn.close()
 
-# ---------- CONTEXT PROCESSOR (Fetches unread count for the bell) ----------
+# ---------- CONTEXT PROCESSOR ----------
 @app.context_processor
 def inject_notifications():
     if 'school_id' in session and session['school_id'] != 0:
@@ -52,6 +52,12 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS reservations (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, reserve_date TEXT, status TEXT DEFAULT 'pending')''')
     c.execute('''CREATE TABLE IF NOT EXISTS admins (id SERIAL PRIMARY KEY, username TEXT UNIQUE, password TEXT)''')
     c.execute("INSERT INTO admins (username, password) VALUES ('admin', 'admin123') ON CONFLICT (username) DO NOTHING")
+    
+    # Paper Inventory Tables
+    c.execute('''CREATE TABLE IF NOT EXISTS paper_inventory (id SERIAL PRIMARY KEY, school_id INTEGER, subject TEXT, s1_sb INTEGER DEFAULT 0, s1_tg INTEGER DEFAULT 0, s2_sb INTEGER DEFAULT 0, s2_tg INTEGER DEFAULT 0, s3_sb INTEGER DEFAULT 0, s3_tg INTEGER DEFAULT 0, s4_sb INTEGER DEFAULT 0, s4_tg INTEGER DEFAULT 0, s5_sb INTEGER DEFAULT 0, s5_tg INTEGER DEFAULT 0, s6_sb INTEGER DEFAULT 0, s6_tg INTEGER DEFAULT 0)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS other_books (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT, quantity INTEGER DEFAULT 0)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS activity_log (id SERIAL PRIMARY KEY, school_id INTEGER, message TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, is_read BOOLEAN DEFAULT FALSE)''')
+    
     conn.commit()
     conn.close()
 
@@ -124,16 +130,11 @@ def notifications_page():
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
-    
-    # Fetch last 50 activities
     c.execute("SELECT * FROM activity_log WHERE school_id=%s ORDER BY created_at DESC LIMIT 50", (sid,))
     logs = c.fetchall()
-    
-    # Mark them all as read
     c.execute("UPDATE activity_log SET is_read=TRUE WHERE school_id=%s", (sid,))
     conn.commit()
     conn.close()
-    
     return render_template('notifications.html', logs=logs)
 
 # ---------- DASHBOARD ----------
@@ -759,7 +760,6 @@ def issue_book():
     conn = get_db()
     c = conn.cursor()
     
-    # Get book title for log
     c.execute("SELECT title FROM books WHERE id=%s", (book_id,))
     book_title = c.fetchone()['title']
     
@@ -779,7 +779,6 @@ def issue_book():
     c.execute("UPDATE books SET quantity = quantity - 1 WHERE id = %s", (book_id,))
     conn.commit()
     conn.close()
-    
     log_activity(sid, f"{borrower_name} borrowed '{book_title}'")
     return redirect(url_for('loans'))
 
@@ -1058,6 +1057,92 @@ def update_fine():
     conn.close()
     session['fine_amount'] = new_fine
     return redirect(url_for('profile'))
+
+# ---------- PAPER INVENTORY ENTRY ----------
+@app.route('/paper_inventory')
+def paper_inventory():
+    if 'school_id' not in session: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM paper_inventory WHERE school_id=%s ORDER BY id", (sid,))
+    saved_data = c.fetchall()
+    c.execute("SELECT * FROM other_books WHERE school_id=%s", (sid,))
+    other_data = c.fetchall()
+    conn.close()
+    return render_template('paper_inventory.html', saved_data=saved_data, other_data=other_data)
+
+@app.route('/save_paper_inventory', methods=['POST'])
+def save_paper_inventory():
+    if 'school_id' not in session: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("DELETE FROM paper_inventory WHERE school_id=%s", (sid,))
+    c.execute("DELETE FROM other_books WHERE school_id=%s", (sid,))
+    subjects = request.form.getlist('subject[]')
+    for i in range(len(subjects)):
+        subj = subjects[i]
+        if not subj: continue
+        c.execute('''INSERT INTO paper_inventory (
+            school_id, subject, 
+            s1_sb, s1_tg, s2_sb, s2_tg, s3_sb, s3_tg, 
+            s4_sb, s4_tg, s5_sb, s5_tg, s6_sb, s6_tg
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)''', (
+            sid, subj,
+            request.form.getlist('s1_sb[]')[i], request.form.getlist('s1_tg[]')[i],
+            request.form.getlist('s2_sb[]')[i], request.form.getlist('s2_tg[]')[i],
+            request.form.getlist('s3_sb[]')[i], request.form.getlist('s3_tg[]')[i],
+            request.form.getlist('s4_sb[]')[i], request.form.getlist('s4_tg[]')[i],
+            request.form.getlist('s5_sb[]')[i], request.form.getlist('s5_tg[]')[i],
+            request.form.getlist('s6_sb[]')[i], request.form.getlist('s6_tg[]')[i]
+        ))
+    c.execute("INSERT INTO other_books (school_id, name, quantity) VALUES (%s, 'Readers', %s)", (sid, request.form['readers_qty']))
+    c.execute("INSERT INTO other_books (school_id, name, quantity) VALUES (%s, 'Dictionaries', %s)", (sid, request.form['dictionaries_qty']))
+    conn.commit()
+    conn.close()
+    return redirect(url_for('paper_inventory', success='true'))
+
+@app.route('/generate_from_paper')
+def generate_from_paper():
+    if 'school_id' not in session: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM paper_inventory WHERE school_id=%s", (sid,))
+    records = c.fetchall()
+    if not records:
+        conn.close()
+        return redirect(url_for('paper_inventory', error='No data to generate.'))
+    for r in records:
+        subject = r['subject']
+        prefix = subject[:2].upper()
+        for i in range(1, 7):
+            cls = f"s{i}"
+            sb_count = int(r[f'{cls}_sb'] or 0)
+            tg_count = int(r[f'{cls}_tg'] or 0)
+            for j in range(1, sb_count + 1):
+                title = f"{subject} S{i} Student Book"
+                code = f"{prefix} {i} {j:02d}"
+                c.execute("INSERT INTO books (school_id, title, author, isbn, quantity, book_code, condition, category, book_type) VALUES (%s, %s, 'REB', '0', 1, %s, 'Good', %s, 'SB')",
+                          (sid, title, code, subject))
+            for j in range(1, tg_count + 1):
+                title = f"{subject} S{i} Teacher Guide"
+                code = f"{prefix} {i} T{j:02d}"
+                c.execute("INSERT INTO books (school_id, title, author, isbn, quantity, book_code, condition, category, book_type) VALUES (%s, %s, 'REB', '0', 1, %s, 'Good', %s, 'TG')",
+                          (sid, title, code, subject))
+    c.execute("SELECT * FROM other_books WHERE school_id=%s", (sid,))
+    others = c.fetchall()
+    for o in others:
+        name = o['name']
+        prefix = name[:2].upper()
+        for j in range(1, int(o['quantity']) + 1):
+            code = f"{prefix} {j:03d}"
+            c.execute("INSERT INTO books (school_id, title, author, isbn, quantity, book_code, condition, category, book_type) VALUES (%s, %s, 'Other', '0', 1, %s, 'Good', 'Other Books', 'SB')",
+                      (sid, name, code))
+    conn.commit()
+    conn.close()
+    return redirect(url_for('inventory'))
 
 # ---------- RUN ----------
 if __name__ == '__main__':
