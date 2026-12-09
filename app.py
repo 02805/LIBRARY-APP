@@ -1083,21 +1083,33 @@ def save_paper_inventory():
     for i in range(len(subjects)):
         subj = subjects[i]
         if not subj: continue
+        
+        s1_sb = request.form.getlist('s1_sb[]')[i] or 0
+        s1_tg = request.form.getlist('s1_tg[]')[i] or 0
+        s2_sb = request.form.getlist('s2_sb[]')[i] or 0
+        s2_tg = request.form.getlist('s2_tg[]')[i] or 0
+        s3_sb = request.form.getlist('s3_sb[]')[i] or 0
+        s3_tg = request.form.getlist('s3_tg[]')[i] or 0
+        s4_sb = request.form.getlist('s4_sb[]')[i] or 0
+        s4_tg = request.form.getlist('s4_tg[]')[i] or 0
+        s5_sb = request.form.getlist('s5_sb[]')[i] or 0
+        s5_tg = request.form.getlist('s5_tg[]')[i] or 0
+        s6_sb = request.form.getlist('s6_sb[]')[i] or 0
+        s6_tg = request.form.getlist('s6_tg[]')[i] or 0
+        
         c.execute('''INSERT INTO paper_inventory (
             school_id, subject, 
             s1_sb, s1_tg, s2_sb, s2_tg, s3_sb, s3_tg, 
             s4_sb, s4_tg, s5_sb, s5_tg, s6_sb, s6_tg
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)''', (
             sid, subj,
-            request.form.getlist('s1_sb[]')[i], request.form.getlist('s1_tg[]')[i],
-            request.form.getlist('s2_sb[]')[i], request.form.getlist('s2_tg[]')[i],
-            request.form.getlist('s3_sb[]')[i], request.form.getlist('s3_tg[]')[i],
-            request.form.getlist('s4_sb[]')[i], request.form.getlist('s4_tg[]')[i],
-            request.form.getlist('s5_sb[]')[i], request.form.getlist('s5_tg[]')[i],
-            request.form.getlist('s6_sb[]')[i], request.form.getlist('s6_tg[]')[i]
+            s1_sb, s1_tg, s2_sb, s2_tg, s3_sb, s3_tg, 
+            s4_sb, s4_tg, s5_sb, s5_tg, s6_sb, s6_tg
         ))
-    c.execute("INSERT INTO other_books (school_id, name, quantity) VALUES (%s, 'Readers', %s)", (sid, request.form['readers_qty']))
-    c.execute("INSERT INTO other_books (school_id, name, quantity) VALUES (%s, 'Dictionaries', %s)", (sid, request.form['dictionaries_qty']))
+    
+    c.execute("INSERT INTO other_books (school_id, name, quantity) VALUES (%s, 'Readers', %s)", (sid, request.form['readers_qty'] or 0))
+    c.execute("INSERT INTO other_books (school_id, name, quantity) VALUES (%s, 'Dictionaries', %s)", (sid, request.form['dictionaries_qty'] or 0))
+    
     conn.commit()
     conn.close()
     return redirect(url_for('paper_inventory', success='true'))
