@@ -103,7 +103,7 @@
     </div>
 </div>
 
-<!-- TAB 2: MANAGE BOOKS (Remains the same) -->
+<!-- TAB 2: MANAGE BOOKS -->
 <div id="tab-books" class="tab-content" style="display: none;">
     <form method="GET" action="/inventory" class="add-form" style="background: #e8f4f8; margin-bottom: 20px;">
         <input type="hidden" name="tab" value="books">
@@ -172,6 +172,19 @@
         #tab-grid { display: block !important; box-shadow: none !important; padding: 0 !important; }
         body { background: white; }
         main { padding: 0; max-width: 100%; }
+        
+        /* Force Landscape and Shrink */
+        @page {
+            size: A4 landscape;
+            margin: 1cm;
+        }
+        table {
+            width: 100% !important;
+            font-size: 10px !important;
+        }
+        th, td {
+            padding: 5px !important;
+        }
     }
 </style>
 
