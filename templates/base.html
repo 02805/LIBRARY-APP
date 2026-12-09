@@ -7,10 +7,10 @@
 <body>
     <nav>
         <div style="display: flex; align-items: center; gap: 15px;">
-            <h1>📚 School Library</h1>
+            <a href="/dashboard" style="text-decoration: none; color: white;"><h1>📚 School Library</h1></a>
         </div>
         
-        <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
             <a href="/dashboard" class="nav-btn nav-dash">📊 Dashboard</a>
             <a href="/books" class="nav-btn nav-books">📖 Books</a>
             <a href="/students" class="nav-btn nav-students">🎓 Students</a>
@@ -20,6 +20,31 @@
             <a href="/reports" class="nav-btn nav-reports">📈 Reports</a>
             <a href="/inventory" class="nav-btn" style="background: #d35400;">📦 Inventory</a>
             <a href="/import_data" class="nav-btn nav-import">📁 Import</a>
+
+            <!-- Notification Bell -->
+            <div class="dropdown" style="display:inline-block;">
+                <button class="nav-btn" style="background: #2c3e50; border: 1px solid #4a6278; position: relative; padding: 8px 12px;">
+                    🔔
+                    {% if notifications and notifications[0]|length > 0 %}
+                    <span style="position: absolute; top: -5px; right: -5px; background: red; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; font-weight: bold;">{{ notifications[0]|length }}</span>
+                    {% endif %}
+                </button>
+                <div class="dropdown-content" style="right: 0; min-width: 300px; padding: 15px;">
+                    <h4 style="margin-top:0; color: #e74c3c; border-bottom: 1px solid #eee; padding-bottom: 5px;">⚠️ Overdue Books</h4>
+                    {% for item in notifications[0] %}
+                        <p style="font-size: 12px; margin: 5px 0; color: #333;"><strong>{{ item.student_name }}</strong> has <em>{{ item.title }}</em> (Due: {{ item.due_date }})</p>
+                    {% else %}
+                        <p style="font-size: 12px; color: gray;">No overdues!</p>
+                    {% endfor %}
+
+                    <h4 style="margin-top: 15px; color: #27ae60; border-bottom: 1px solid #eee; padding-bottom: 5px;">📤 Recent Borrows</h4>
+                    {% for item in notifications[1] %}
+                        <p style="font-size: 12px; margin: 5px 0; color: #333;"><strong>{{ item.student_name }}</strong> borrowed <em>{{ item.title }}</em></p>
+                    {% else %}
+                        <p style="font-size: 12px; color: gray;">No recent activity.</p>
+                    {% endfor %}
+                </div>
+            </div>
             
             <div style="border-left: 2px solid #4a6278; margin-left: 10px; padding-left: 15px; display: flex; gap: 10px;">
                 <a href="/profile" class="nav-btn" style="background: #555; color: white;">👤 Profile</a>
