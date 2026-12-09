@@ -3,7 +3,10 @@
 {% block content %}
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
     <h2>📦 School Books Inventory</h2>
-    <a href="/export_inventory" style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬇️ Download Inventory CSV</a>
+    <div>
+        <a href="/export_inventory" style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬇️ Download Inventory CSV</a>
+        <a href="/paper_inventory" style="background:#2ecc71; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold; margin-left: 10px;">📄 Enter Paper Inventory</a>
+    </div>
 </div>
 
 <!-- Tab Buttons -->
@@ -69,9 +72,8 @@
 
 <!-- TAB 2: MANAGE BOOKS -->
 <div id="tab-books" class="tab-content" style="display: none;">
-    <!-- Search Form -->
     <form method="GET" action="/inventory" class="add-form" style="background: #e8f4f8; margin-bottom: 20px;">
-        <input type="hidden" name="tab" value="books"> <!-- Keeps us on this tab when searching -->
+        <input type="hidden" name="tab" value="books">
         <input type="text" name="search" placeholder="Search by title, category, or type (SB/TG)..." value="{{ search_query }}" style="flex: 1;">
         <button type="submit" style="background:#3498db;">Search</button>
         {% if search_query %}
@@ -102,7 +104,6 @@
                     <td style="padding: 10px; border: 1px solid #ddd;">{{ b.book_type or '-' }}</td>
                     <td style="padding: 10px; border: 1px solid #ddd; font-weight: bold; color: #27ae60; font-size: 16px;">{{ b.quantity }}</td>
                     <td style="padding: 10px; border: 1px solid #ddd;">
-                        <!-- THE NEW BUTTON -->
                         <a href="/manage_copies?title={{ b.title | urlencode }}&category={{ b.category | urlencode }}&book_type={{ b.book_type | urlencode }}" style="color:#3498db; text-decoration:none; font-weight:bold; margin-right: 10px;">Manage Copies</a>
                     </td>
                 </tr>
@@ -113,7 +114,6 @@
         </table>
     </div>
 
-    <!-- Pagination Controls -->
     <div style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 20px;">
         {% if page > 1 %}
             <a href="/inventory?page={{ page - 1 }}{% if search_query %}&search={{ search_query }}{% endif %}" onclick="document.getElementById('tab-books').style.display='block'; document.getElementById('tab-grid').style.display='none';" style="padding: 8px 15px; background: #3498db; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">⬅️ Previous</a>
