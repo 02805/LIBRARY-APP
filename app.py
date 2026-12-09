@@ -20,7 +20,7 @@ DATABASE_URL = "postgresql://postgres.uftylmfusipvipdvburd:Gasange2026@aws-1-eu-
 # ===================================================================
 # EMAIL CONFIGURATION (BREVO API)
 # ===================================================================
-BREVO_API_KEY = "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"    
+BREVO_API_KEY = " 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"    
 SENDER_EMAIL = "shmwjnr@gmail.com"               
 # ===================================================================
 
