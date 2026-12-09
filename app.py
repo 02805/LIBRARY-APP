@@ -9,6 +9,15 @@ import random
 
 app = Flask(__name__)
 app.secret_key = 'school_library_secret_key'
+@app.context_processor
+def inject_notifications():
+    if 'school_id' in session and session['school_id'] != 0:
+        conn = get_db()
+        c = conn.cursor()
+        notifs = get_notifications(c, session['school_id'])
+        conn.close()
+        return dict(notifications=notifs)
+    return dict(notifications=([], []))
 
 # ===================================================================
 # DATABASE CONNECTION
