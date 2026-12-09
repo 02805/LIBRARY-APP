@@ -15,16 +15,19 @@
         <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 13px;">
             <thead>
                 <tr style="background: #2c3e50; color: white;">
-                    <th rowspan="2" style="padding: 10px; border: 1px solid #ddd; text-align: left; min-width: 150px;">SUBJECT</th>
+                    <th rowspan="2" style="padding: 10px; border: 1px solid #ddd; text-align: left; min-width: 250px; vertical-align: middle;">SUBJECT</th>
                     {% for i in range(1, 7) %}
                     <th colspan="2" style="padding: 10px; border: 1px solid #ddd; background: #3498db;">Senior {{ i }}</th>
                     {% endfor %}
+                    <th colspan="2" style="padding: 10px; border: 1px solid #ddd; background: #27ae60;">TOTAL</th>
                 </tr>
                 <tr style="background: #34495e; color: white;">
                     {% for i in range(1, 7) %}
                     <th style="padding: 8px; border: 1px solid #ddd; font-size: 11px;">SB</th>
                     <th style="padding: 8px; border: 1px solid #ddd; font-size: 11px; background: #e67e22;">TG</th>
                     {% endfor %}
+                    <th style="padding: 8px; border: 1px solid #ddd; font-size: 11px; background: #2ecc71;">SB</th>
+                    <th style="padding: 8px; border: 1px solid #ddd; font-size: 11px; background: #d35400;">TG</th>
                 </tr>
             </thead>
             <tbody id="table-body">
@@ -32,11 +35,15 @@
                 
                 {% for subj in subjects %}
                 <tr style="border-bottom: 1px solid #eee;">
-                    <td style="padding: 5px; border: 1px solid #ddd;"><input type="text" name="subject[]" value="{{ subj }}" readonly style="width: 100%; padding: 8px; border: none; background: #f9f9f9; font-weight: bold;"></td>
+                    <!-- Widened the subject column -->
+                    <td style="padding: 5px; border: 1px solid #ddd;"><input type="text" name="subject[]" value="{{ subj }}" readonly style="width: 100%; padding: 8px; border: none; background: #f9f9f9; font-weight: bold; font-size: 14px;"></td>
                     {% for i in range(1, 7) %}
-                    <td style="padding: 5px; border: 1px solid #ddd;"><input type="number" name="s{{i}}_sb[]" value="0" min="0" style="width: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"></td>
-                    <td style="padding: 5px; border: 1px solid #ddd;"><input type="number" name="s{{i}}_tg[]" value="0" min="0" style="width: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"></td>
+                    <td style="padding: 5px; border: 1px solid #ddd;"><input type="number" name="s{{i}}_sb[]" class="calc-sb" value="0" min="0" style="width: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; text-align: center;"></td>
+                    <td style="padding: 5px; border: 1px solid #ddd;"><input type="number" name="s{{i}}_tg[]" class="calc-tg" value="0" min="0" style="width: 60px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; text-align: center;"></td>
                     {% endfor %}
+                    <!-- Added row totals -->
+                    <td style="padding: 5px; border: 1px solid #ddd;"><span class="row-total-sb" style="font-weight: bold; color: #27ae60; font-size: 16px;">0</span></td>
+                    <td style="padding: 5px; border: 1px solid #ddd;"><span class="row-total-tg" style="font-weight: bold; color: #d35400; font-size: 16px;">0</span></td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -67,4 +74,35 @@
     <p style="font-size: 14px; color: #555;">Once you have saved the totals above, click this button to automatically create individual book codes.</p>
     <a href="/generate_from_paper" style="display: inline-block; padding: 12px 25px; background: #e67e22; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">⚡ Generate Codes from Paper</a>
 </div>
+
+<!-- JavaScript to calculate row totals automatically -->
+<script>
+    function calculateTotals() {
+        var rows = document.querySelectorAll('#table-body tr');
+        rows.forEach(function(row) {
+            var sbInputs = row.querySelectorAll('.calc-sb');
+            var tgInputs = row.querySelectorAll('.calc-tg');
+            var sbTotalSpan = row.querySelector('.row-total-sb');
+            var tgTotalSpan = row.querySelector('.row-total-tg');
+            
+            var sbTotal = 0;
+            var tgTotal = 0;
+            
+            sbInputs.forEach(function(input) { sbTotal += parseInt(input.value) || 0; });
+            tgInputs.forEach(function(input) { tgTotal += parseInt(input.value) || 0; });
+            
+            sbTotalSpan.innerText = sbTotal;
+            tgTotalSpan.innerText = tgTotal;
+        });
+    }
+
+    // Add event listeners to all inputs to recalculate on change
+    document.addEventListener('DOMContentLoaded', function() {
+        var inputs = document.querySelectorAll('#table-body input[type="number"]');
+        inputs.forEach(function(input) {
+            input.addEventListener('input', calculateTotals);
+        });
+        calculateTotals(); // Calculate on page load
+    });
+</script>
 {% endblock %}
