@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h2>🛡️ Administrators</h2>
+    <a href="/staff" style="background:#7f8c8d; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬅️ Back to Staff</a>
+</div>
+
+<form method="POST" action="/add_admin" class="add-form">
+    <input type="text" name="name" placeholder="Full Name" required>
+    <input type="text" name="department" placeholder="Role (e.g., Head Master)">
+    <button type="submit">Add Administrator</button>
+</form>
+
+<form method="GET" action="/admins" class="add-form" style="background: #e8f4f8; margin-bottom: 10px;">
+    <input type="text" name="search" placeholder="Search by name..." value="{{ search_query }}" style="flex: 1;">
+    <button type="submit" style="background:#3498db;">Search</button>
+</form>
+
+<table>
+    <tr>
+        <th>ID</th><th>Name</th><th>Role</th><th>Borrowed (Current)</th><th>Total History</th><th>Action</th>
+    </tr>
+    {% for a in admins %}
+    <tr>
+        <td>{{ a.id }}</td>
+        <td>{{ a.name }}</td>
+        <td>{{ a.department }}</td>
+        <td style="color: #e67e22; font-weight: bold;">{{ stats[a.id]['current'] }}</td>
+        <td>{{ stats[a.id]['total'] }}</td>
+        <td>
+            <a href="/staff_history/{{ a.id }}" style="color: #27ae60; text-decoration: none; font-weight: bold; margin-right: 10px;">View History</a>
+            <a href="/edit_admin/{{ a.id }}" style="color: #3498db; text-decoration: none; font-weight: bold; margin-right: 10px;">Edit</a>
+            <a href="/delete_admin/{{ a.id }}" style="color: red; text-decoration: none; font-weight: bold;" onclick="return confirm('Delete this administrator?');">Delete</a>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}
