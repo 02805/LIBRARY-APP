@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h2>📖 History: {{ staff.name }}</h2>
+    <a href="{% if staff.role == 'Teacher' %}/teachers{% else %}/admins{% endif %}" style="background:#7f8c8d; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬅️ Back</a>
+</div>
+
+<table>
+    <tr>
+        <th>Book Title</th><th>Book Code</th><th>Issue Date</th><th>Due Date</th><th>Return Date</th><th>Status</th>
+    </tr>
+    {% for row in history %}
+    <tr>
+        <td>{{ row.title }}</td>
+        <td>{{ row.book_code or '-' }}</td>
+        <td>{{ row.issue_date }}</td>
+        <td>{{ row.due_date }}</td>
+        <td>{{ row.return_date or '-' }}</td>
+        <td>
+            {% if row.status == 'issued' %}<span style="color:orange; font-weight:bold;">Issued</span>
+            {% else %}<span style="color:#27ae60; font-weight:bold;">Returned</span>{% endif %}
+        </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" style="text-align:center;">No history found.</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}
