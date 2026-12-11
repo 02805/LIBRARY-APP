@@ -1,106 +1,91 @@
 {% extends 'base.html' %}
+
 {% block content %}
+<!-- Custom CSS for the colored cards -->
 <style>
-    .dashboard-cards {
-        display: flex;
-        flex-wrap: wrap;
+    .colorful-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
         gap: 20px;
-        margin-top: 30px;
-        justify-content: center;
-    }
-    .dash-card {
-        background: white;
-        border-radius: 10px;
-        padding: 25px 20px;
-        flex: 1;
-        min-width: 200px;
-        text-align: center;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-        transition: transform 0.2s ease;
-    }
-    .dash-card:hover {
-        transform: translateY(-5px);
-    }
-    .dash-card h3 {
-        font-size: 38px;
-        margin: 0 0 10px 0;
-    }
-    .dash-card p {
-        margin: 0;
-        color: #555;
-        font-weight: 600;
-        font-size: 14px;
-        letter-spacing: 0.5px;
+        margin-top: 20px;
     }
     
-    .border-blue { border-top: 5px solid #3498db; }
-    .border-blue h3 { color: #3498db; }
-
-    .border-green { border-top: 5px solid #27ae60; }
-    .border-green h3 { color: #27ae60; }
-
-    .border-purple { border-top: 5px solid #8e44ad; }
-    .border-purple h3 { color: #8e44ad; }
-
-    .border-orange { border-top: 5px solid #d35400; }
-    .border-orange h3 { color: #d35400; }
-
-    .border-yellow { border-top: 5px solid #f39c12; }
-    .border-yellow h3 { color: #f39c12; }
-
-    .alert-overdue {
-        background: #fdf2f2;
-        border-left: 5px solid #e74c3c;
-        padding: 15px;
-        margin-top: 30px;
-        border-radius: 5px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    .stat-card {
+        background: white;
+        padding: 25px;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        text-align: center;
+        border-top: 5px solid; 
+        transition: all 0.3s ease; 
+        text-decoration: none; 
+        display: block;
+        color: inherit;
+        cursor: pointer;
     }
-    .alert-overdue h4 {
-        color: #e74c3c;
+    
+    .stat-card:hover { 
+        transform: translateY(-8px); 
+        box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+    }
+    
+    .stat-card h3 {
+        font-size: 42px;
         margin: 0 0 5px 0;
     }
-    .alert-overdue p {
-        margin: 0;
-        color: #333;
+    
+    .stat-card p {
+        color: #777;
+        font-size: 14px;
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 1px;
     }
+
+    /* Color Themes */
+    .card-books { border-color: #3498db; }
+    .card-books h3 { color: #3498db; }
+    
+    .card-students { border-color: #27ae60; }
+    .card-students h3 { color: #27ae60; }
+
+    .card-teachers { border-color: #8e44ad; }
+    .card-teachers h3 { color: #8e44ad; }
+
+    .card-loans { border-color: #e67e22; }
+    .card-loans h3 { color: #e67e22; }
 </style>
 
-<h2>Dashboard Overview</h2>
-
-<div class="dashboard-cards">
-    <div class="dash-card border-blue">
-        <h3>{{ books }}</h3>
-        <p>📚 TOTAL BOOKS</p>
-    </div>
-
-    <div class="dash-card border-green">
+<div class="colorful-grid">
+    <a href="/books" class="stat-card card-books">
+        <h3>{{ books|int }}</h3>
+        <p>📚 Total Books</p>
+    </a>
+    
+    <a href="/students" class="stat-card card-students">
         <h3>{{ students }}</h3>
-        <p>🎓 STUDENTS</p>
-    </div>
+        <p>🎓 Students</p>
+    </a>
 
-    <div class="dash-card border-purple">
+    <a href="/teachers" class="stat-card card-teachers">
         <h3>{{ teachers }}</h3>
-        <p>👨‍🏫 TEACHERS</p>
-    </div>
+        <p>👨‍🏫 Teachers</p>
+    </a>
 
-    <div class="dash-card border-orange">
-        <h3>{{ admins }}</h3>
-        <p>🛡️ ADMINISTRATORS</p>
-    </div>
-
-    <div class="dash-card border-yellow">
+    <a href="/loans" class="stat-card card-loans">
         <h3>{{ loans }}</h3>
-        <p>📖 BOOKS ISSUED</p>
-    </div>
+        <p>📖 Books Issued</p>
+    </a>
 </div>
 
-<!-- Attention Needed Alert -->
+<!-- Overdue Alert -->
 {% if overdue > 0 %}
-<div class="alert-overdue">
-    <h4>⚠️ Attention Needed</h4>
-    <p>You have <strong>{{ overdue }}</strong> overdue book(s). Please check your Reports page.</p>
-</div>
+<a href="/reports" style="text-decoration: none; display: block; margin-top: 30px;">
+    <div style="background: #fdf2f2; border-left: 5px solid #e74c3c; padding: 20px; border-radius: 8px; transition: background 0.3s;" onmouseover="this.style.background='#fadbd8'" onmouseout="this.style.background='#fdf2f2'">
+        <h3 style="color: #e74c3c; margin: 0;">⚠️ Attention Needed</h3>
+        <p style="margin-top: 5px; color: #333;">You have <strong>{{ overdue }}</strong> overdue book(s). Click here to check the Reports page.</p>
+    </div>
+</a>
 {% endif %}
 
 {% endblock %}
