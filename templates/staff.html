@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block content %}
+<div style="text-align: center; margin-top: 50px;">
+    <h2>Staff Management</h2>
+    <p style="color: gray; margin-bottom: 40px;">Select a category to manage staff and view their history.</p>
+    
+    <div style="display: flex; justify-content: center; gap: 30px;">
+        <a href="/teachers" style="display: block; width: 250px; padding: 40px; background: white; border-top: 5px solid #27ae60; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 10px rgba(0,0,0,0.1); color: #333;">
+            <h1 style="font-size: 50px; margin: 0;">👨‍🏫</h1>
+            <h3 style="margin-top: 15px; color: #27ae60;">Teachers</h3>
+        </a>
+        
+        <a href="/admins" style="display: block; width: 250px; padding: 40px; background: white; border-top: 5px solid #8e44ad; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 10px rgba(0,0,0,0.1); color: #333;">
+            <h1 style="font-size: 50px; margin: 0;">🛡️</h1>
+            <h3 style="margin-top: 15px; color: #8e44ad;">Administrators</h3>
+        </a>
+    </div>
+</div>
+{% endblock %}
