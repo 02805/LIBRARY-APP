@@ -9,8 +9,6 @@
         justify-content: center;
     }
     .dash-card {
-        display: block;
-        text-decoration: none;
         background: white;
         border-radius: 10px;
         padding: 25px 20px;
@@ -71,31 +69,26 @@
 <h2>Dashboard Overview</h2>
 
 <div class="dashboard-cards">
-    <!-- Books (Clickable) -->
-    <a href="{{ url_for('books') }}" class="dash-card border-blue">
+    <div class="dash-card border-blue">
         <h3>{{ books }}</h3>
         <p>📚 TOTAL BOOKS</p>
-    </a>
+    </div>
 
-    <!-- Students (Not clickable for now) -->
     <div class="dash-card border-green">
         <h3>{{ students }}</h3>
         <p>🎓 STUDENTS</p>
     </div>
 
-    <!-- Teachers (Clickable) -->
-    <a href="{{ url_for('teachers') }}" class="dash-card border-purple">
+    <div class="dash-card border-purple">
         <h3>{{ teachers }}</h3>
         <p>👨‍🏫 TEACHERS</p>
-    </a>
+    </div>
 
-    <!-- Admins (Clickable) -->
-    <a href="{{ url_for('admins') }}" class="dash-card border-orange">
+    <div class="dash-card border-orange">
         <h3>{{ admins }}</h3>
         <p>🛡️ ADMINISTRATORS</p>
-    </a>
+    </div>
 
-    <!-- Loans/Issued (Not clickable for now) -->
     <div class="dash-card border-yellow">
         <h3>{{ loans }}</h3>
         <p>📖 BOOKS ISSUED</p>
