@@ -134,7 +134,7 @@ def notifications_page():
     conn.commit()
     conn.close()
     return render_template('notifications.html', logs=logs)
-
+    
 # ---------- DASHBOARD ----------
 @app.route('/dashboard')
 def dashboard():
@@ -149,6 +149,8 @@ def dashboard():
         student_count = c.fetchone()[0]
         c.execute("SELECT COUNT(*) FROM teachers WHERE role='Teacher'")
         teacher_count = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM teachers WHERE role='Admin'")
+        admin_count = c.fetchone()[0]  # <-- ADDED ADMIN COUNT
         c.execute("SELECT COUNT(*) FROM loans WHERE status='issued'")
         loan_count = c.fetchone()[0]
         today_str = date.today().strftime("%Y-%m-%d")
@@ -161,14 +163,21 @@ def dashboard():
         student_count = c.fetchone()[0]
         c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s AND role='Teacher'", (sid,))
         teacher_count = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s AND role='Admin'", (sid,))
+        admin_count = c.fetchone()[0]  # <-- ADDED ADMIN COUNT
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued'", (sid,))
         loan_count = c.fetchone()[0]
         today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued' AND due_date < %s", (sid, today_str))
         overdue_count = c.fetchone()[0]
     conn.close()
-    return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
-
+    return render_template('dashboard.html', 
+                           books=book_count, 
+                           students=student_count, 
+                           teachers=teacher_count, 
+                           admins=admin_count,  # <-- ADDED TO TEMPLATE RETURN
+                           loans=loan_count, 
+                           overdue=overdue_count)
 # ---------- STAFF HUB ----------
 @app.route('/staff')
 def staff():
