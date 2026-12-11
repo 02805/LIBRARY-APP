@@ -8,7 +8,10 @@
         margin-top: 30px;
         justify-content: center;
     }
+    /* We added 'display: block' and 'text-decoration: none' so the cards act like buttons but look the same */
     .dash-card {
+        display: block;
+        text-decoration: none;
         background: white;
         border-radius: 10px;
         padding: 25px 20px;
@@ -16,10 +19,11 @@
         min-width: 200px;
         text-align: center;
         box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-        transition: transform 0.2s ease;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
     .dash-card:hover {
         transform: translateY(-5px);
+        box-shadow: 0 6px 12px rgba(0,0,0,0.1);
     }
     .dash-card h3 {
         font-size: 38px;
@@ -32,7 +36,8 @@
         font-size: 14px;
         letter-spacing: 0.5px;
     }
-    /* Colors for top borders and numbers */
+    
+    /* Colors */
     .border-blue { border-top: 5px solid #3498db; }
     .border-blue h3 { color: #3498db; }
 
@@ -66,46 +71,43 @@
     }
 </style>
 
-<!-- Your Purple Banner -->
-<div style="background: linear-gradient(90deg, #2c3e50, #8e44ad); color: white; padding: 15px; border-radius: 8px; text-align: center; font-size: 18px; font-weight: bold; margin-bottom: 20px;">
-    ✨ Hi {{ session.get('librarian_name', 'Librarian') }}, Welcome to {{ session.get('school_name', 'Library') }}! Have a great reading day! ✨
-</div>
+<!-- NO BANNER HERE (It is already in base.html) -->
 
 <h2>Dashboard Overview</h2>
 
 <div class="dashboard-cards">
-    <!-- Total Books -->
-    <div class="dash-card border-blue">
+    <!-- Total Books (Links to Books page) -->
+    <a href="{{ url_for('books') }}" class="dash-card border-blue">
         <h3>{{ books }}</h3>
         <p>📚 TOTAL BOOKS</p>
-    </div>
+    </a>
 
-    <!-- Total Students -->
-    <div class="dash-card border-green">
+    <!-- Total Students (Links to Students page) -->
+    <a href="{{ url_for('students') }}" class="dash-card border-green">
         <h3>{{ students }}</h3>
         <p>🎓 STUDENTS</p>
-    </div>
+    </a>
 
-    <!-- Total Teachers -->
-    <div class="dash-card border-purple">
+    <!-- Total Teachers (Links to Teachers page) -->
+    <a href="{{ url_for('teachers') }}" class="dash-card border-purple">
         <h3>{{ teachers }}</h3>
         <p>👨‍🏫 TEACHERS</p>
-    </div>
+    </a>
 
-    <!-- Total Administrators (NEW) -->
-    <div class="dash-card border-orange">
+    <!-- Total Administrators (Links to Admins page) -->
+    <a href="{{ url_for('admins') }}" class="dash-card border-orange">
         <h3>{{ admins }}</h3>
         <p>🛡️ ADMINISTRATORS</p>
-    </div>
+    </a>
 
-    <!-- Books Issued -->
-    <div class="dash-card border-yellow">
+    <!-- Books Issued (Links to Loans page) -->
+    <a href="{{ url_for('loans') }}" class="dash-card border-yellow">
         <h3>{{ loans }}</h3>
         <p>📖 BOOKS ISSUED</p>
-    </div>
+    </a>
 </div>
 
-<!-- Attention Needed Alert for Overdue Books (Fixed Link) -->
+<!-- Attention Needed Alert -->
 {% if overdue > 0 %}
 <div class="alert-overdue">
     <h4>⚠️ Attention Needed</h4>
