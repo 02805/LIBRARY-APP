@@ -9,7 +9,6 @@ import random
 
 app = Flask(__name__)
 app.secret_key = 'school_library_secret_key'
-
 # ===================================================================
 # DATABASE CONNECTION
 # ===================================================================
@@ -52,11 +51,11 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS reservations (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, reserve_date TEXT, status TEXT DEFAULT 'pending')''')
     c.execute('''CREATE TABLE IF NOT EXISTS admins (id SERIAL PRIMARY KEY, username TEXT UNIQUE, password TEXT)''')
     c.execute("INSERT INTO admins (username, password) VALUES ('admin', 'admin123') ON CONFLICT (username) DO NOTHING")
-    
+
     c.execute('''CREATE TABLE IF NOT EXISTS paper_inventory (id SERIAL PRIMARY KEY, school_id INTEGER, subject TEXT, s1_sb INTEGER DEFAULT 0, s1_tg INTEGER DEFAULT 0, s2_sb INTEGER DEFAULT 0, s2_tg INTEGER DEFAULT 0, s3_sb INTEGER DEFAULT 0, s3_tg INTEGER DEFAULT 0, s4_sb INTEGER DEFAULT 0, s4_tg INTEGER DEFAULT 0, s5_sb INTEGER DEFAULT 0, s5_tg INTEGER DEFAULT 0, s6_sb INTEGER DEFAULT 0, s6_tg INTEGER DEFAULT 0)''')
     c.execute('''CREATE TABLE IF NOT EXISTS other_books (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT, quantity INTEGER DEFAULT 0, ref_books INTEGER DEFAULT 0)''')
     c.execute('''CREATE TABLE IF NOT EXISTS activity_log (id SERIAL PRIMARY KEY, school_id INTEGER, message TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, is_read BOOLEAN DEFAULT FALSE)''')
-    
+
     conn.commit()
     conn.close()
 
@@ -81,13 +80,13 @@ def login():
                 session['librarian_name'] = "Master Admin"
                 return redirect(url_for('admin_dashboard'))
             return render_template('login.html', error='Invalid Master Password')
-            
+
         conn = get_db()
         c = conn.cursor()
         c.execute("SELECT * FROM librarians WHERE email=%s AND password=%s", (email, password))
         librarian = c.fetchone()
         conn.close()
-        
+
         if librarian:
             if librarian['status'] == 'approved':
                 session['school_id'] = librarian['id']
@@ -136,32 +135,25 @@ def notifications_page():
     conn.close()
     return render_template('notifications.html', logs=logs)
 
+    
 # ---------- DASHBOARD ----------
 @app.route('/dashboard')
 def dashboard():
-    if 'school_id' not in session: return redirect(url_for('login'))
-    sid = session['school_id']
-    conn = get_db()
-    c = conn.cursor()
-    if sid == 0:
-        c.execute("SELECT SUM(quantity) FROM books")
-        book_count = c.fetchone()[0] or 0
-        c.execute("SELECT COUNT(*) FROM students")
+@@ -149,6 +149,8 @@
         student_count = c.fetchone()[0]
         c.execute("SELECT COUNT(*) FROM teachers WHERE role='Teacher'")
         teacher_count = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM teachers WHERE role='Admin'")
+        admin_count = c.fetchone()[0]  # <-- ADDED ADMIN COUNT
         c.execute("SELECT COUNT(*) FROM loans WHERE status='issued'")
         loan_count = c.fetchone()[0]
         today_str = date.today().strftime("%Y-%m-%d")
-        c.execute("SELECT COUNT(*) FROM loans WHERE status='issued' AND due_date < %s", (today_str,))
-        overdue_count = c.fetchone()[0]
-    else:
-        c.execute("SELECT SUM(quantity) FROM books WHERE school_id=%s", (sid,))
-        book_count = c.fetchone()[0] or 0
-        c.execute("SELECT COUNT(*) FROM students WHERE school_id=%s", (sid,))
+@@ -161,450 +163,457 @@
         student_count = c.fetchone()[0]
         c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s AND role='Teacher'", (sid,))
         teacher_count = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s AND role='Admin'", (sid,))
+        admin_count = c.fetchone()[0]  # <-- ADDED ADMIN COUNT
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued'", (sid,))
         loan_count = c.fetchone()[0]
         today_str = date.today().strftime("%Y-%m-%d")
@@ -170,6 +162,13 @@ def dashboard():
     conn.close()
     return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
 
+    return render_template('dashboard.html', 
+                           books=book_count, 
+                           students=student_count, 
+                           teachers=teacher_count, 
+                           admins=admin_count,  # <-- ADDED TO TEMPLATE RETURN
+                           loans=loan_count, 
+                           overdue=overdue_count)
 # ---------- STAFF HUB ----------
 @app.route('/staff')
 def staff():
@@ -184,7 +183,7 @@ def teachers():
     search_query = request.args.get('search', '')
     conn = get_db()
     c = conn.cursor()
-    
+
     if sid == 0:
         if search_query: c.execute("SELECT * FROM teachers WHERE role='Teacher' AND (name ILIKE %s OR department ILIKE %s)", ('%' + search_query + '%', '%' + search_query + '%'))
         else: c.execute("SELECT * FROM teachers WHERE role='Teacher'")
@@ -192,8 +191,7 @@ def teachers():
         if search_query: c.execute("SELECT * FROM teachers WHERE school_id=%s AND role='Teacher' AND (name ILIKE %s OR department ILIKE %s)", (sid, '%' + search_query + '%', '%' + search_query + '%'))
         else: c.execute("SELECT * FROM teachers WHERE school_id=%s AND role='Teacher'", (sid,))
     all_teachers = c.fetchall()
-    
-    # Get borrow stats
+
     teacher_stats = {}
     for t in all_teachers:
         c.execute("SELECT COUNT(*) FROM loans WHERE teacher_id=%s AND status='issued'", (t['id'],))
@@ -201,7 +199,7 @@ def teachers():
         c.execute("SELECT COUNT(*) FROM loans WHERE teacher_id=%s", (t['id'],))
         total_history = c.fetchone()[0]
         teacher_stats[t['id']] = {'current': current_borrowed, 'total': total_history}
-        
+
     conn.close()
     return render_template('teachers.html', teachers=all_teachers, search_query=search_query, stats=teacher_stats)
 
@@ -252,7 +250,7 @@ def admins():
     search_query = request.args.get('search', '')
     conn = get_db()
     c = conn.cursor()
-    
+
     if sid == 0:
         if search_query: c.execute("SELECT * FROM teachers WHERE role='Admin' AND name ILIKE %s", ('%' + search_query + '%',))
         else: c.execute("SELECT * FROM teachers WHERE role='Admin'")
@@ -260,8 +258,7 @@ def admins():
         if search_query: c.execute("SELECT * FROM teachers WHERE school_id=%s AND role='Admin' AND name ILIKE %s", (sid, '%' + search_query + '%'))
         else: c.execute("SELECT * FROM teachers WHERE school_id=%s AND role='Admin'", (sid,))
     all_admins = c.fetchall()
-    
-    # Get borrow stats
+
     admin_stats = {}
     for a in all_admins:
         c.execute("SELECT COUNT(*) FROM loans WHERE teacher_id=%s AND status='issued'", (a['id'],))
@@ -269,7 +266,7 @@ def admins():
         c.execute("SELECT COUNT(*) FROM loans WHERE teacher_id=%s", (a['id'],))
         total_history = c.fetchone()[0]
         admin_stats[a['id']] = {'current': current_borrowed, 'total': total_history}
-        
+
     conn.close()
     return render_template('admins.html', admins=all_admins, search_query=search_query, stats=admin_stats)
 
@@ -320,16 +317,13 @@ def staff_history(id):
     c = conn.cursor()
     c.execute("SELECT name, role FROM teachers WHERE id=%s", (id,))
     staff_member = c.fetchone()
-    
+
     c.execute('''SELECT books.title, books.book_code, loans.issue_date, loans.due_date, loans.return_date, loans.status 
                  FROM loans JOIN books ON loans.book_id = books.id 
                  WHERE loans.teacher_id=%s ORDER BY loans.id DESC''', (id,))
     history = c.fetchall()
     conn.close()
     return render_template('staff_history.html', staff=staff_member, history=history)
-
-# ... (Rest of the routes like books, students, loans, paper_inventory, etc. remain the same)
-# I am keeping the code short here, but you will paste the complete code including all routes.
 
 # ---------- BOOKS ----------
 @app.route('/books')
@@ -498,19 +492,19 @@ def inventory():
     offset = (page - 1) * per_page
     conn = get_db()
     c = conn.cursor()
-    
+
     if sid == 0: c.execute("SELECT * FROM books WHERE category != 'Other Books'")
     else: c.execute("SELECT * FROM books WHERE school_id=%s AND category != 'Other Books'", (sid,))
     all_books = c.fetchall()
-    
+
     if sid == 0: c.execute("SELECT * FROM other_books")
     else: c.execute("SELECT * FROM other_books WHERE school_id=%s", (sid,))
     other_books_data = c.fetchall()
-    
+
     classes = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6']
     grid_data = {}
     class_summary = {cls: {'SB': 0, 'TG': 0} for cls in classes}
-    
+
     for b in all_books:
         title_upper = b['title'].upper()
         raw_cat = b['category'].strip().title() if b['category'] and b['category'].strip() else "OTHER"
@@ -533,10 +527,10 @@ def inventory():
         if category not in grid_data: grid_data[category] = {}
         if matched_class not in grid_data[category]: grid_data[category][matched_class] = {'SB': 0, 'TG': 0}
         grid_data[category][matched_class][btype] += qty
-        
+
         if matched_class in class_summary:
             class_summary[matched_class][btype] += qty
-            
+
     column_totals = {}
     for cls in classes + ['Other']: column_totals[cls] = {'SB': 0, 'TG': 0}
     row_totals = {}
@@ -551,7 +545,7 @@ def inventory():
             row_totals[cat]['TG'] += type_data['TG']
             total_sb_grand += type_data['SB']
             total_tg_grand += type_data['TG']
-            
+
     if sid == 0:
         base_query = "SELECT MIN(id) as id, title, author, isbn, category, book_type, SUM(quantity) as quantity FROM books WHERE category != 'Other Books'"
         count_query = "SELECT COUNT(*) FROM (SELECT DISTINCT title, author, isbn, category, book_type FROM books WHERE category != 'Other Books') as grouped"
@@ -577,7 +571,7 @@ def inventory():
     base_query += " GROUP BY title, author, isbn, category, book_type ORDER BY title LIMIT %s OFFSET %s"
     c.execute(base_query, params + (per_page, offset))
     grouped_books = c.fetchall()
-    
+
     conn.close()
     return render_template('inventory.html', 
                            grid_data=grid_data, column_totals=column_totals, row_totals=row_totals, 
@@ -609,7 +603,6 @@ def delete_all_books():
     return redirect(url_for('books'))
 
 # ... Remaining routes (Students, Loans, Reservations, Import, Reports, Profile, Paper Inventory) are exactly the same as the previous version. 
-# I will include them in the complete file you copy.
 
 # ---------- RUN ----------
 if __name__ == '__main__':
