@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    .header-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .btn-pdf { background: #e74c3c; color: white; padding: 10px 15px; text-decoration: none; border-radius: 5px; font-weight: bold; }
+    .btn-pdf:hover { background: #c0392b; }
+    .table-container { background: white; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); overflow: hidden; margin-bottom: 40px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #2c3e50; color: white; padding: 12px; text-align: left; }
+    td { padding: 12px; border-bottom: 1px solid #eee; }
+    .btn-edit { color: #3498db; text-decoration: none; font-weight: bold; margin-right: 10px; }
+    .btn-del { color: #e74c3c; text-decoration: none; font-weight: bold; }
+    .pagination { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }
+    .pagination a, .pagination span { padding: 8px 16px; background: #ecf0f1; text-decoration: none; color: #333; border-radius: 5px; }
+    .pagination a:hover { background: #bdc3c7; }
+    .pagination .active { background: #3498db; color: white; }
+    .add-form { background: white; padding: 20px; border-radius: 8px; display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .add-form input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; flex: 1; }
+    .add-form button { padding: 10px 20px; background: #27ae60; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;}
+</style>
+
+<div class="header-actions">
+    <h2>🎓 Class: {{ class_name }}</h2>
+    <!-- Link to the PDF printable page -->
+    <a href="{{ url_for('print_student_class', class_name=class_name) }}" target="_blank" class="btn-pdf">🖨️ Download PDF List</a>
+</div>
+
+<div class="add-form">
+    <form method="POST" action="{{ url_for('add_student') }}" style="display: flex; gap: 10px; width: 100%;">
+        <input type="hidden" name="class_name" value="{{ class_name }}">
+        <input type="text" name="name" placeholder="Student Full Name" required>
+        <input type="text" name="roll_no" placeholder="Roll Number" required>
+        <button type="submit">➕ Add Student</button>
+    </form>
+</div>
+
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Roll No</th>
+                <th>Name</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in students %}
+            <tr>
+                <td>{{ s.roll_no }}</td>
+                <td><strong>{{ s.name }}</strong></td>
+                <td>
+                    <!-- Edit Route is missing in this basic rebuild, so we commented it out. If you find your old edit_student code, we can put it back! -->
+                    <!-- <a href="#" class="btn-edit">Edit</a> -->
+                    <a href="{{ url_for('delete_student', id=s.id, class_name=class_name) }}" class="btn-del" onclick="return confirm('Delete this student?')">Delete</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" style="text-align:center;">No students in this class yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination Buttons -->
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}
+    <a href="{{ url_for('student_class', class_name=class_name, page=page-1) }}">« Previous</a>
+    {% endif %}
+    
+    <span class="active">{{ page }} / {{ total_pages }}</span>
+    
+    {% if page < total_pages %}
+    <a href="{{ url_for('student_class', class_name=class_name, page=page+1) }}">Next »</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Borrowing History Section -->
+<div style="margin-top: 50px;">
+    <h3>📚 Recent Borrowing History for {{ class_name }}</h3>
+    <div class="table-container" style="margin-top: 15px;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Student Name</th>
+                    <th>Book Title</th>
+                    <th>Issue Date</th>
+                    <th>Return Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in history %}
+                <tr>
+                    <td>{{ h.student_name }}</td>
+                    <td>{{ h.title }}</td>
+                    <td>{{ h.issue_date }}</td>
+                    <td>{{ h.return_date if h.return_date else '-' }}</td>
+                    <td>
+                        {% if h.status == 'issued' %}
+                        <span style="color: #e67e22; font-weight: bold;">Issued</span>
+                        {% else %}
+                        <span style="color: #27ae60; font-weight: bold;">Returned</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" style="text-align:center;">No borrowing history for this class yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
