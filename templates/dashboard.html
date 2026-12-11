@@ -105,11 +105,11 @@
     </div>
 </div>
 
-<!-- Attention Needed Alert for Overdue Books -->
+<!-- Attention Needed Alert for Overdue Books (Fixed Link) -->
 {% if overdue > 0 %}
 <div class="alert-overdue">
     <h4>⚠️ Attention Needed</h4>
-    <p>You have <strong>{{ overdue }}</strong> overdue book(s). Click here to check the <a href="{{ url_for('reports') }}" style="color: #e74c3c; font-weight: bold; text-decoration: underline;">Reports page</a>.</p>
+    <p>You have <strong>{{ overdue }}</strong> overdue book(s). Please check your Reports page.</p>
 </div>
 {% endif %}
 
