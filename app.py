@@ -603,7 +603,6 @@ def delete_all_books():
     return redirect(url_for('books'))
 
 # ... Remaining routes (Students, Loans, Reservations, Import, Reports, Profile, Paper Inventory) are exactly the same as the previous version. 
-
 # ---------- STUDENTS ----------
 @app.route('/students')
 def students():
@@ -612,9 +611,10 @@ def students():
     conn = get_db()
     c = conn.cursor()
     
-    # Get all unique classes from the database
-    if sid == 0: c.execute("SELECT DISTINCT class_name FROM students WHERE class_name IS NOT NULL AND class_name != '' ORDER BY class_name")
-    else: c.execute("SELECT DISTINCT class_name FROM students WHERE school_id=%s AND class_name IS NOT NULL AND class_name != '' ORDER BY class_name", (sid,))
+    if sid == 0: 
+        c.execute("SELECT DISTINCT class_name FROM students WHERE class_name IS NOT NULL AND class_name != '' ORDER BY class_name")
+    else: 
+        c.execute("SELECT DISTINCT class_name FROM students WHERE school_id=%s AND class_name IS NOT NULL AND class_name != '' ORDER BY class_name", (sid,))
     classes = [row['class_name'] for row in c.fetchall()]
     
     conn.close()
@@ -631,18 +631,19 @@ def student_class(class_name):
     conn = get_db()
     c = conn.cursor()
     
-    # Get total count for pagination
-    if sid == 0: c.execute("SELECT COUNT(*) FROM students WHERE class_name=%s", (class_name,))
-    else: c.execute("SELECT COUNT(*) FROM students WHERE school_id=%s AND class_name=%s", (sid, class_name))
+    if sid == 0: 
+        c.execute("SELECT COUNT(*) FROM students WHERE class_name=%s", (class_name,))
+    else: 
+        c.execute("SELECT COUNT(*) FROM students WHERE school_id=%s AND class_name=%s", (sid, class_name))
     total_students = c.fetchone()[0]
     total_pages = (total_students + per_page - 1) // per_page
     
-    # Get paginated students
-    if sid == 0: c.execute("SELECT * FROM students WHERE class_name=%s ORDER BY name LIMIT %s OFFSET %s", (class_name, per_page, offset))
-    else: c.execute("SELECT * FROM students WHERE school_id=%s AND class_name=%s ORDER BY name LIMIT %s OFFSET %s", (sid, class_name, per_page, offset))
+    if sid == 0: 
+        c.execute("SELECT * FROM students WHERE class_name=%s ORDER BY name LIMIT %s OFFSET %s", (class_name, per_page, offset))
+    else: 
+        c.execute("SELECT * FROM students WHERE school_id=%s AND class_name=%s ORDER BY name LIMIT %s OFFSET %s", (sid, class_name, per_page, offset))
     class_students = c.fetchall()
     
-    # Get recent borrowing history for this class
     history_query = '''
         SELECT loans.*, books.title, students.name as student_name 
         FROM loans 
@@ -650,8 +651,10 @@ def student_class(class_name):
         JOIN students ON loans.student_id = students.id
         WHERE students.class_name = %s
     '''
-    if sid == 0: c.execute(history_query + " ORDER BY loans.id DESC LIMIT 20", (class_name,))
-    else: c.execute(history_query + " AND loans.school_id=%s ORDER BY loans.id DESC LIMIT 20", (class_name, sid))
+    if sid == 0: 
+        c.execute(history_query + " ORDER BY loans.id DESC LIMIT 20", (class_name,))
+    else: 
+        c.execute(history_query + " AND loans.school_id=%s ORDER BY loans.id DESC LIMIT 20", (class_name, sid))
     history = c.fetchall()
     
     conn.close()
@@ -685,15 +688,16 @@ def delete_student(id):
     conn.close()
     return redirect(url_for('student_class', class_name=class_name))
 
-# Route specifically for the PDF printable page (No menu bars, just the table)
 @app.route('/students/class/<class_name>/print')
 def print_student_class(class_name):
     if 'school_id' not in session: return redirect(url_for('login'))
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
-    if sid == 0: c.execute("SELECT * FROM students WHERE class_name=%s ORDER BY name", (class_name,))
-    else: c.execute("SELECT * FROM students WHERE school_id=%s AND class_name=%s ORDER BY name", (sid, class_name))
+    if sid == 0: 
+        c.execute("SELECT * FROM students WHERE class_name=%s ORDER BY name", (class_name,))
+    else: 
+        c.execute("SELECT * FROM students WHERE school_id=%s AND class_name=%s ORDER BY name", (sid, class_name))
     all_students = c.fetchall()
     conn.close()
     return render_template('print_students.html', students=all_students, class_name=class_name)
