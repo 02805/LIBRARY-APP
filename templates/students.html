@@ -1,118 +1,39 @@
+@@ -1,7 +1,10 @@
+{% extends 'base.html' %}
 
-# ---------- STUDENTS ----------
-@app.route('/students')
-def students():
-    if 'school_id' not in session: return redirect(url_for('login'))
-    sid = session['school_id']
-    conn = get_db()
-    c = conn.cursor()
-    if sid == 0: c.execute("SELECT class_name, COUNT(*) as count FROM students GROUP BY class_name ORDER BY class_name")
-    else: c.execute("SELECT class_name, COUNT(*) as count FROM students WHERE school_id=%s GROUP BY class_name ORDER BY class_name", (sid,))
-    classes = c.fetchall()
-    conn.close()
-    return render_template('students.html', classes=classes)
+{% block content %}
+<h2>🎓 Students Management</h2>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h2>🎓 Students Management</h2>
+    <a href="/delete_all_students" style="background:#e74c3c; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;" onclick="return confirm('⚠️ WARNING: Are you sure you want to DELETE ALL STUDENTS? This cannot be undone.');">🗑️ Delete All Students</a>
+</div>
 
-@app.route('/students/<class_name>')
-def class_students(class_name):
-    if 'school_id' not in session: return redirect(url_for('login'))
-    sid = session['school_id']
-    page = request.args.get('page', 1, type=int)
-    per_page = 15
-    offset = (page - 1) * per_page
-    conn = get_db()
-    c = conn.cursor()
-    if sid == 0: c.execute("SELECT COUNT(*) FROM students WHERE class_name=%s", (class_name,))
-    else: c.execute("SELECT COUNT(*) FROM students WHERE school_id=%s AND class_name=%s", (sid, class_name))
-    total_students = c.fetchone()[0]
-    total_pages = (total_students + per_page - 1) // per_page
-    if sid == 0: c.execute("SELECT * FROM students WHERE class_name=%s ORDER BY name LIMIT %s OFFSET %s", (class_name, per_page, offset))
-    else: c.execute("SELECT * FROM students WHERE school_id=%s AND class_name=%s ORDER BY name LIMIT %s OFFSET %s", (sid, class_name, per_page, offset))
-    students_list = c.fetchall()
-    if sid == 0:
-        c.execute('''SELECT loans.id, loans.issue_date, loans.due_date, loans.status, books.title, books.book_code, students.name as student_name
-            FROM loans JOIN books ON loans.book_id = books.id JOIN students ON loans.student_id = students.id
-            WHERE students.class_name=%s ORDER BY loans.id DESC''', (class_name,))
-    else:
-        c.execute('''SELECT loans.id, loans.issue_date, loans.due_date, loans.status, books.title, books.book_code, students.name as student_name
-            FROM loans JOIN books ON loans.book_id = books.id JOIN students ON loans.student_id = students.id
-            WHERE loans.school_id=%s AND students.class_name=%s ORDER BY loans.id DESC''', (sid, class_name))
-    class_loans = c.fetchall()
-    conn.close()
-    return render_template('class_students.html', class_name=class_name, students=students_list, class_loans=class_loans, page=page, total_pages=total_pages)
+<form method="POST" action="/add_student" class="add-form">
+    <input type="text" name="name" placeholder="Full Name" required>
+@@ -14,19 +17,14 @@ <h2>🎓 Students Management</h2>
+<form method="GET" action="/students" class="add-form" style="background: #e8f4f8; margin-bottom: 10px;">
+    <input type="text" name="search" placeholder="Search by name or roll number..." value="{{ search_query }}" style="flex: 1;">
+    <button type="submit" style="background:#3498db;">Search</button>
+    
+    {% if search_query %}
+        <a href="/students" style="padding: 10px; text-decoration: none; color: red; font-weight:bold;">Clear</a>
+    {% endif %}
+</form>
 
-@app.route('/add_student/<class_name>', methods=['POST'])
-def add_student_class(class_name):
-    if 'school_id' not in session: return redirect(url_for('login'))
-    sid = session['school_id'] if session['school_id'] != 0 else 999
-    conn = get_db()
-    c = conn.cursor()
-    try:
-        c.execute("INSERT INTO students (school_id, name, class_name, roll_no) VALUES (%s, %s, %s, %s)", (sid, request.form['name'], class_name, request.form['roll_no']))
-        conn.commit()
-    except psycopg2.IntegrityError: conn.rollback()
-    conn.close()
-    return redirect(url_for('class_students', class_name=class_name))
-
-@app.route('/edit_student/<int:id>', methods=['GET', 'POST'])
-def edit_student(id):
-    if 'school_id' not in session: return redirect(url_for('login'))
-    conn = get_db()
-    c = conn.cursor()
-    if request.method == 'POST':
-        c.execute("UPDATE students SET name=%s, class_name=%s, roll_no=%s WHERE id=%s", (request.form['name'], request.form['class_name'], request.form['roll_no'], id))
-        conn.commit()
-        class_name = request.form['class_name']
-        conn.close()
-        return redirect(url_for('class_students', class_name=class_name))
-    c.execute("SELECT * FROM students WHERE id=%s", (id,))
-    student = c.fetchone()
-    conn.close()
-    return render_template('edit_student.html', student=student)
-
-@app.route('/delete_student/<int:id>/<class_name>')
-def delete_student(id, class_name):
-    if 'school_id' not in session: return redirect(url_for('login'))
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT id FROM loans WHERE student_id=%s AND status='issued'", (id,))
-    active_loan = c.fetchone()
-    if not active_loan:
-        c.execute("DELETE FROM students WHERE id=%s", (id,))
-        conn.commit()
-    conn.close()
-    return redirect(url_for('class_students', class_name=class_name))
-
-@app.route('/delete_all_students')
-def delete_all_students():
-    if 'school_id' not in session: return redirect(url_for('login'))
-    sid = session['school_id']
-    conn = get_db()
-    c = conn.cursor()
-    if sid == 0: c.execute("DELETE FROM students")
-    else: c.execute("DELETE FROM students WHERE school_id=%s", (sid,))
-    conn.commit()
-    conn.close()
-    return redirect(url_for('students'))
-
-@app.route('/export_class_history/<class_name>')
-def export_class_history(class_name):
-    if 'school_id' not in session: return redirect(url_for('login'))
-    sid = session['school_id']
-    conn = get_db()
-    c = conn.cursor()
-    if sid == 0:
-        c.execute('''SELECT students.name, students.roll_no, books.title, books.book_code, loans.issue_date, loans.due_date, loans.status 
-                     FROM loans JOIN books ON loans.book_id = books.id JOIN students ON loans.student_id = students.id 
-                     WHERE students.class_name=%s ORDER BY loans.id DESC''', (class_name,))
-    else:
-        c.execute('''SELECT students.name, students.roll_no, books.title, books.book_code, loans.issue_date, loans.due_date, loans.status 
-                     FROM loans JOIN books ON loans.book_id = books.id JOIN students ON loans.student_id = students.id 
-                     WHERE loans.school_id=%s AND students.class_name=%s ORDER BY loans.id DESC''', (sid, class_name))
-    history = c.fetchall()
-    conn.close()
-    si = StringIO()
-    cw = csv.writer(si)
-    cw.writerow(['Student Name', 'Roll No', 'Book Title', 'Book Code', 'Issue Date', 'Due Date', 'Status'])
-    for row in history:
-        cw.writerow([row['name'], row['roll_no'], row['title'], row['book_code'] or '-', row['issue_date'], row['due_date'], row['status']])
-    return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":f"attachment;filename={class_name}_history.csv"})
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Class</th>
+        <th>Roll No</th>
+        <th>Action</th>
+        <th>ID</th><th>Name</th><th>Class</th><th>Roll No</th><th>Action</th>
+    </tr>
+    {% for s in students %}
+    <tr>
+@@ -40,4 +38,4 @@ <h2>🎓 Students Management</h2>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}
+{% endblock %}
