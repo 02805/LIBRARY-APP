@@ -25,7 +25,7 @@
     {% for c in classes %}
     <tr>
         <td><strong>{{ c.class_name or '(unassigned)' }}</strong></td>
-        <td>{{ c.count }}</td>
+        <td>{{ c['count'] }}</td>
         <td>
             <a href="{{ url_for('class_students', class_name=c.class_name) }}"
                style="background:#3498db; color:white; padding:6px 12px; text-decoration:none; border-radius:5px;">
