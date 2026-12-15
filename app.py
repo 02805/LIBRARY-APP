@@ -56,6 +56,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS students (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, class_name TEXT, roll_no TEXT UNIQUE)''')
     c.execute('''CREATE TABLE IF NOT EXISTS teachers (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, department TEXT)''')
     c.execute("ALTER TABLE teachers ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'teacher'")
+    c.execute("UPDATE teachers SET role='teacher' WHERE role IS NULL OR role=''")
     c.execute('''CREATE TABLE IF NOT EXISTS loans (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, teacher_id INTEGER, issue_date TEXT, due_date TEXT, return_date TEXT, status TEXT DEFAULT 'issued')''')
     c.execute('''CREATE TABLE IF NOT EXISTS reservations (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, reserve_date TEXT, status TEXT DEFAULT 'pending')''')
     c.execute('''CREATE TABLE IF NOT EXISTS admins (id SERIAL PRIMARY KEY, username TEXT UNIQUE, password TEXT)''')
@@ -619,7 +620,7 @@ def export_class_history(class_name):
     return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":f"attachment;filename={class_name}_history.csv"})
 
 
-# ---------- TEACHERS ----------@app.route('/export_students_pdf')
+# ---------- TEACHERS ----------
 @app.route('/teachers')
 def teachers():
     if 'school_id' not in session:
@@ -635,8 +636,12 @@ def teachers():
     conn = get_db()
     c = conn.cursor()
 
-    where = "WHERE (role=%s OR (role IS NULL AND %s='teacher'))"
-    params = [role, role]
+        if role == 'admin':
+        where = "WHERE role='admin'"
+        params = []
+    else:
+        where = "WHERE (role='teacher' OR role IS NULL OR role='')"
+        params = []
     if sid != 0:
         where += " AND school_id=%s"
         params.append(sid)
