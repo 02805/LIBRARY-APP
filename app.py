@@ -809,7 +809,7 @@ def loans():
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
-        if sid == 0:
+           if sid == 0:
         c.execute("SELECT id, title, book_code FROM books WHERE quantity > 0")
         all_books = c.fetchall()
         c.execute("SELECT * FROM students ORDER BY name")
