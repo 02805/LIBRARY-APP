@@ -1125,18 +1125,25 @@ def generate_from_paper():
     # ===================================================================
 # PDF EXPORT HELPERS & ROUTES
 # ===================================================================
-def make_student_list_pdf(students):
+def make_student_list_pdf(students, title="STUDENT LIST"):
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
                             leftMargin=20, rightMargin=20,
                             topMargin=20, bottomMargin=20)
     styles = getSampleStyleSheet()
-    elements = [Paragraph("STUDENT LIST", styles['Title']), Spacer(1, 12)]
+    elements = [Paragraph(title, styles['Title']), Spacer(1, 12)]
 
-    header = ["NO", "Student Name", "Roll Number", "", "", "", "", ""]
+    # NO | Student Name | Roll Number | Class | 5 empty columns
+    header = ["NO", "Student Name", "Roll Number", "Class", "", "", "", "", ""]
     data = [header]
     for i, s in enumerate(students, start=1):
-        data.append([str(i), s['name'] or '', s['roll_no'] or '', '', '', '', '', ''])
+        data.append([
+            str(i),
+            s['name'] or '',
+            s['roll_no'] or '',
+            s['class_name'] or '',
+            '', '', '', '', ''
+        ])
 
     table = Table(data, repeatRows=1)
     table.setStyle(TableStyle([
@@ -1153,7 +1160,6 @@ def make_student_list_pdf(students):
     doc.build(elements)
     buf.seek(0)
     return buf
-
 
 def make_history_pdf(rows):
     buf = BytesIO()
@@ -1212,7 +1218,24 @@ def export_students_pdf():
     pdf = make_student_list_pdf(students)
     return Response(pdf.getvalue(), mimetype='application/pdf',
                     headers={"Content-Disposition": "attachment;filename=students_list.pdf"})
+    
+@app.route('/export_class_students_pdf/<class_name>')
+def export_class_students_pdf(class_name):
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    if sid == 0:
+        c.execute("SELECT * FROM students WHERE class_name=%s ORDER BY name", (class_name,))
+    else:
+        c.execute("SELECT * FROM students WHERE school_id=%s AND class_name=%s ORDER BY name", (sid, class_name))
+    students = c.fetchall()
+    conn.close()
 
+    pdf = make_student_list_pdf(students, title=f"STUDENT LIST - {class_name}")
+    return Response(pdf.getvalue(), mimetype='application/pdf',
+                    headers={"Content-Disposition": f"attachment;filename={class_name}_students.pdf"})
 
 @app.route('/export_borrowing_history_pdf')
 def export_borrowing_history_pdf():
