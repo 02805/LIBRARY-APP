@@ -635,15 +635,14 @@ def teachers():
 
     conn = get_db()
     c = conn.cursor()
-
     if role == 'admin':
         where = "WHERE role='admin'"
         params = []
     else:
-        where = "WHERE (role='teacher' OR role IS NULL OR role='')"
+        where = "WHERE (role!='admin' OR role IS NULL)"
         params = []
     if sid != 0:
-        where += " AND school_id=%s"
+        where += " AND (school_id=%s OR school_id IS NULL)"
         params.append(sid)
     if search_query:
         where += " AND (name ILIKE %s OR department ILIKE %s)"
