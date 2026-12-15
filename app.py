@@ -1200,6 +1200,142 @@ def generate_from_paper():
     conn.commit()
     conn.close()
     return redirect(url_for('inventory'))
+    # ===================================================================
+# PDF EXPORT HELPERS & ROUTES
+# ===================================================================
+def make_student_list_pdf(students):
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
+                            leftMargin=20, rightMargin=20,
+                            topMargin=20, bottomMargin=20)
+    styles = getSampleStyleSheet()
+    elements = [Paragraph("STUDENT LIST", styles['Title']), Spacer(1, 12)]
+
+    header = ["NO", "Student Name", "Roll Number", "", "", "", "", ""]
+    data = [header]
+    for i, s in enumerate(students, start=1):
+        data.append([str(i), s['name'] or '', s['roll_no'] or '', '', '', '', '', ''])
+
+    table = Table(data, repeatRows=1)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#34495e")),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f2f2")]),
+    ]))
+    elements.append(table)
+    doc.build(elements)
+    buf.seek(0)
+    return buf
+
+
+def make_history_pdf(rows):
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
+                            leftMargin=20, rightMargin=20,
+                            topMargin=20, bottomMargin=20)
+    styles = getSampleStyleSheet()
+    elements = [Paragraph("BORROWING HISTORY", styles['Title']), Spacer(1, 12)]
+
+    header = ["NO", "Student Name", "Roll No", "Book Title", "Book Code",
+              "Issue Date", "Due Date", "Return Date", "Status"]
+    data = [header]
+    for i, r in enumerate(rows, start=1):
+        data.append([
+            str(i),
+            r.get('student_name') or r.get('name') or '',
+            r.get('roll_no') or '',
+            r.get('title') or '',
+            r.get('book_code') or '-',
+            r.get('issue_date') or '',
+            r.get('due_date') or '',
+            r.get('return_date') or '-',
+            r.get('status') or '',
+        ])
+
+    table = Table(data, repeatRows=1)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#34495e")),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f2f2")]),
+    ]))
+    elements.append(table)
+    doc.build(elements)
+    buf.seek(0)
+    return buf
+
+
+@app.route('/export_students_pdf')
+def export_students_pdf():
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    if sid == 0:
+        c.execute("SELECT * FROM students ORDER BY class_name, name")
+    else:
+        c.execute("SELECT * FROM students WHERE school_id=%s ORDER BY class_name, name", (sid,))
+    students = c.fetchall()
+    conn.close()
+    pdf = make_student_list_pdf(students)
+    return Response(pdf.getvalue(), mimetype='application/pdf',
+                    headers={"Content-Disposition": "attachment;filename=students_list.pdf"})
+
+
+@app.route('/export_borrowing_history_pdf')
+def export_borrowing_history_pdf():
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    q = '''SELECT students.name as student_name, students.roll_no, books.title, books.book_code,
+                  loans.issue_date, loans.due_date, loans.return_date, loans.status
+           FROM loans JOIN books ON loans.book_id = books.id
+           JOIN students ON loans.student_id = students.id
+           {where} ORDER BY loans.id DESC'''
+    if sid == 0:
+        c.execute(q.format(where=""))
+    else:
+        c.execute(q.format(where="WHERE loans.school_id=%s"), (sid,))
+    rows = c.fetchall()
+    conn.close()
+    pdf = make_history_pdf(rows)
+    return Response(pdf.getvalue(), mimetype='application/pdf',
+                    headers={"Content-Disposition": "attachment;filename=borrowing_history.pdf"})
+
+
+@app.route('/export_class_history_pdf/<class_name>')
+def export_class_history_pdf(class_name):
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    q = '''SELECT students.name as student_name, students.roll_no, books.title, books.book_code,
+                  loans.issue_date, loans.due_date, loans.return_date, loans.status
+           FROM loans JOIN books ON loans.book_id = books.id
+           JOIN students ON loans.student_id = students.id
+           WHERE students.class_name=%s {extra} ORDER BY loans.id DESC'''
+    if sid == 0:
+        c.execute(q.format(extra=""), (class_name,))
+    else:
+        c.execute(q.format(extra="AND loans.school_id=%s"), (class_name, sid))
+    rows = c.fetchall()
+    conn.close()
+    pdf = make_history_pdf(rows)
+    return Response(pdf.getvalue(), mimetype='application/pdf',
+                    headers={"Content-Disposition": f"attachment;filename={class_name}_history.pdf"})
 
 # ---------- RUN ----------
 if __name__ == '__main__':
