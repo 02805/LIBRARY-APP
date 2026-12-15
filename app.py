@@ -1272,7 +1272,8 @@ def make_history_pdf(rows):
     doc.build(elements)
     buf.seek(0)
     return buf
-    
+
+
 @app.route('/export_students_pdf')
 def export_students_pdf():
     if 'school_id' not in session:
@@ -1313,71 +1314,7 @@ def export_borrowing_history_pdf():
     return Response(pdf.getvalue(), mimetype='application/pdf',
                     headers={"Content-Disposition": "attachment;filename=borrowing_history.pdf"})
 
-def make_student_list_pdf(students):
-    buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
-                            leftMargin=20, rightMargin=20,
-                            topMargin=20, bottomMargin=20)
-    styles = getSampleStyleSheet()
-    elements = [Paragraph("STUDENT LIST", styles['Title']), Spacer(1, 12)]
-    header = ["NO", "Student Name", "Roll Number", "", "", "", "", ""]
-    data = [header]
-    for i, s in enumerate(students, start=1):
-        data.append([str(i), s['name'] or '', s['roll_no'] or '', '', '', '', '', ''])
-    table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#34495e")),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-        ('FONTSIZE', (0, 0), (-1, -1), 10),
-        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f2f2")]),
-    ]))
-    elements.append(table)
-    doc.build(elements)
-    buf.seek(0)
-    return buf
 
-
-def make_history_pdf(rows):
-    buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
-                            leftMargin=20, rightMargin=20,
-                            topMargin=20, bottomMargin=20)
-    styles = getSampleStyleSheet()
-    elements = [Paragraph("BORROWING HISTORY", styles['Title']), Spacer(1, 12)]
-    header = ["NO", "Student Name", "Roll No", "Book Title", "Book Code",
-              "Issue Date", "Due Date", "Return Date", "Status"]
-    data = [header]
-    for i, r in enumerate(rows, start=1):
-        data.append([
-            str(i),
-            r.get('student_name') or r.get('name') or '',
-            r.get('roll_no') or '',
-            r.get('title') or '',
-            r.get('book_code') or '-',
-            r.get('issue_date') or '',
-            r.get('due_date') or '',
-            r.get('return_date') or '-',
-            r.get('status') or '',
-        ])
-    table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#34495e")),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-        ('FONTSIZE', (0, 0), (-1, -1), 8),
-        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f2f2")]),
-    ]))
-    elements.append(table)
-    doc.build(elements)
-    buf.seek(0)
-    return buf
 @app.route('/export_class_history_pdf/<class_name>')
 def export_class_history_pdf(class_name):
     if 'school_id' not in session:
@@ -1399,6 +1336,8 @@ def export_class_history_pdf(class_name):
     pdf = make_history_pdf(rows)
     return Response(pdf.getvalue(), mimetype='application/pdf',
                     headers={"Content-Disposition": f"attachment;filename={class_name}_history.pdf"})
+
+
 # ---------- RUN ----------
 if __name__ == '__main__':
     init_db()
