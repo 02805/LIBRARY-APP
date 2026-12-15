@@ -456,15 +456,22 @@ def delete_all_books():
 # ---------- STUDENTS ----------
 @app.route('/students')
 def students():
-    if 'school_id' not in session: return redirect(url_for('login'))
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
     sid = session['school_id']
+    search_query = request.args.get('search', '').strip()
+
     conn = get_db()
     c = conn.cursor()
-    if sid == 0: c.execute("SELECT class_name, COUNT(*) as count FROM students GROUP BY class_name ORDER BY class_name")
-    else: c.execute("SELECT class_name, COUNT(*) as count FROM students WHERE school_id=%s GROUP BY class_name ORDER BY class_name", (sid,))
+    if sid == 0:
+        c.execute("SELECT class_name, COUNT(*) as count FROM students "
+                  "GROUP BY class_name ORDER BY class_name")
+    else:
+        c.execute("SELECT class_name, COUNT(*) as count FROM students "
+                  "WHERE school_id=%s GROUP BY class_name ORDER BY class_name", (sid,))
     classes = c.fetchall()
     conn.close()
-    return render_template('students.html', classes=classes)
+    return render_template('students.html', classes=classes, search_query=search_query)
 
 @app.route('/students/<class_name>')
 def class_students(class_name):
