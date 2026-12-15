@@ -610,7 +610,86 @@ def export_class_history(class_name):
         cw.writerow([row['name'], row['roll_no'], row['title'], row['book_code'] or '-', row['issue_date'], row['due_date'], row['status']])
     return Response(si.getvalue(), mimetype="text/csv", headers={"Content-Disposition":f"attachment;filename={class_name}_history.csv"})
 
-# ---------- TEACHERS ----------
+
+# ---------- TEACHERS ----------@app.route('/export_students_pdf')
+def export_students_pdf():
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    if sid == 0:
+        c.execute("SELECT * FROM students ORDER BY class_name, name")
+    else:
+        c.execute("SELECT * FROM students WHERE school_id=%s ORDER BY class_name, name", (sid,))
+    students = c.fetchall()
+    conn.close()
+
+    pdf = make_student_list_pdf(students)
+    return Response(
+        pdf.getvalue(),
+        mimetype='application/pdf',
+        headers={"Content-Disposition": "attachment;filename=students_list.pdf"}
+    )
+
+
+@app.route('/export_borrowing_history_pdf')
+def export_borrowing_history_pdf():
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    query = '''SELECT students.name as student_name, students.roll_no, books.title, books.book_code,
+                      loans.issue_date, loans.due_date, loans.return_date, loans.status
+               FROM loans
+               JOIN books ON loans.book_id = books.id
+               JOIN students ON loans.student_id = students.id
+               {where}
+               ORDER BY loans.id DESC'''
+    if sid == 0:
+        c.execute(query.format(where=""))
+    else:
+        c.execute(query.format(where="WHERE loans.school_id=%s"), (sid,))
+    rows = c.fetchall()
+    conn.close()
+
+    pdf = make_history_pdf(rows)
+    return Response(
+        pdf.getvalue(),
+        mimetype='application/pdf',
+        headers={"Content-Disposition": "attachment;filename=borrowing_history.pdf"}
+    )
+
+
+@app.route('/export_class_history_pdf/<class_name>')
+def export_class_history_pdf(class_name):
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    query = '''SELECT students.name as student_name, students.roll_no, books.title, books.book_code,
+                      loans.issue_date, loans.due_date, loans.return_date, loans.status
+               FROM loans
+               JOIN books ON loans.book_id = books.id
+               JOIN students ON loans.student_id = students.id
+               WHERE students.class_name=%s {extra}
+               ORDER BY loans.id DESC'''
+    if sid == 0:
+        c.execute(query.format(extra=""), (class_name,))
+    else:
+        c.execute(query.format(extra="AND loans.school_id=%s"), (class_name, sid))
+    rows = c.fetchall()
+    conn.close()
+
+    pdf = make_history_pdf(rows)
+    return Response(
+        pdf.getvalue(),
+        mimetype='application/pdf',
+        headers={"Content-Disposition": f"attachment;filename={class_name}_history.pdf"}
+    )
+    
 @app.route('/teachers')
 def teachers():
     if 'school_id' not in session: return redirect(url_for('login'))
