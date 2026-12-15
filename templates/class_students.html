@@ -49,6 +49,7 @@
     <h3>📖 Borrowing History for {{ class_name }}</h3>
     <a href="/export_class_history/{{ class_name }}" style="background:#8e44ad; color:white; padding:8px 12px; text-decoration:none; border-radius:5px; font-weight:bold; font-size: 14px;">⬇️ Download {{ class_name }} History</a>
 </div>
+<a href="{{ url_for('export_class_history_pdf', class_name=class_name) }}" style="background:#c0392b; color:white; padding:8px 12px; text-decoration:none; border-radius:5px; font-weight:bold; font-size: 14px; margin-left: 10px;">📄 Download History (PDF)</a>
 
 <table>
     <tr>
