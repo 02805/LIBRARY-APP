@@ -1,19 +1,83 @@
 {% extends 'base.html' %}
 {% block content %}
-<div style="text-align: center; margin-top: 50px;">
-    <h2>Staff Management</h2>
-    <p style="color: gray; margin-bottom: 40px;">Select a category to manage staff and view their history.</p>
-    
-    <div style="display: flex; justify-content: center; gap: 30px;">
-        <a href="/teachers" style="display: block; width: 250px; padding: 40px; background: white; border-top: 5px solid #27ae60; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 10px rgba(0,0,0,0.1); color: #333;">
-            <h1 style="font-size: 50px; margin: 0;">👨‍🏫</h1>
-            <h3 style="margin-top: 15px; color: #27ae60;">Teachers</h3>
-        </a>
-        
-        <a href="/admins" style="display: block; width: 250px; padding: 40px; background: white; border-top: 5px solid #8e44ad; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 10px rgba(0,0,0,0.1); color: #333;">
-            <h1 style="font-size: 50px; margin: 0;">🛡️</h1>
-            <h3 style="margin-top: 15px; color: #8e44ad;">Administrators</h3>
-        </a>
-    </div>
+
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+    <h2>👥 Staff Management</h2>
+    <a href="{{ url_for('export_all_staff_history_pdf') }}"
+       style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">
+       📄 Download All Staff History (PDF)
+    </a>
 </div>
+
+<!-- Tabs -->
+<div style="display:flex; gap:10px; margin-bottom:20px;">
+    <a href="{{ url_for('teachers', tab='teacher') }}"
+       style="padding:10px 20px; border-radius:6px; text-decoration:none; font-weight:bold;
+              background:{{ '#3498db' if tab == 'teacher' else '#ecf0f1' }};
+              color:{{ 'white' if tab == 'teacher' else '#2c3e50' }};">
+       👨‍🏫 Teachers
+    </a>
+    <a href="{{ url_for('teachers', tab='admin') }}"
+       style="padding:10px 20px; border-radius:6px; text-decoration:none; font-weight:bold;
+              background:{{ '#9b59b6' if tab == 'admin' else '#ecf0f1' }};
+              color:{{ 'white' if tab == 'admin' else '#2c3e50' }};">
+       🛡️ Administrators
+    </a>
+</div>
+
+<!-- Add form -->
+<form method="POST" action="{{ url_for('add_teacher') }}" class="add-form">
+    <input type="hidden" name="role" value="{{ tab }}">
+    <input type="text" name="name" placeholder="{{ 'Administrator Name' if tab == 'admin' else 'Teacher Name' }}" required>
+    <input type="text" name="department" placeholder="{{ 'Role / Position (e.g. Librarian)' if tab == 'admin' else 'Department (e.g., Science)' }}">
+    <button type="submit">{{ 'Add Administrator' if tab == 'admin' else 'Add Teacher' }}</button>
+</form>
+
+<!-- Search -->
+<form method="GET" action="{{ url_for('teachers') }}" class="add-form" style="background:#e8f4f8; margin-bottom:10px;">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <input type="text" name="search" placeholder="Search by name or department..." value="{{ search_query }}" style="flex:1;">
+    <button type="submit" style="background:#3498db;">Search</button>
+    {% if search_query %}
+    <a href="{{ url_for('teachers', tab=tab) }}" style="padding:10px; text-decoration:none; color:red; font-weight:bold;">Clear</a>
+    {% endif %}
+</form>
+
+<!-- Table -->
+<table>
+    <tr>
+        <th>ID</th><th>Name</th><th>{{ 'Position' if tab == 'admin' else 'Department' }}</th>
+        <th>Borrowed (Current)</th><th>Total History</th><th>Action</th>
+    </tr>
+    {% for t in teachers %}
+    <tr>
+        <td>{{ t.id }}</td>
+        <td>{{ t.name }}</td>
+        <td>{{ t.department or '-' }}</td>
+        <td style="color:#e67e22; font-weight:bold;">{{ stats[t.id]['current'] }}</td>
+        <td>{{ stats[t.id]['total'] }}</td>
+        <td>
+            <a href="{{ url_for('staff_history', id=t.id) }}" style="color:#27ae60; text-decoration:none; font-weight:bold; margin-right:10px;">View History</a>
+            <a href="{{ url_for('edit_teacher', id=t.id) }}" style="color:#3498db; text-decoration:none; font-weight:bold; margin-right:10px;">Edit</a>
+            <a href="{{ url_for('delete_teacher', id=t.id) }}" style="color:red; text-decoration:none; font-weight:bold;" onclick="return confirm('Delete this staff member?');">Delete</a>
+        </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" style="text-align:center; color:#888;">No staff found.</td></tr>
+    {% endfor %}
+</table>
+
+<!-- Pagination -->
+<div style="display:flex; justify-content:center; align-items:center; gap:15px; margin-top:20px;">
+    {% if page > 1 %}
+    <a href="{{ url_for('teachers', tab=tab, page=page-1, search=search_query) }}"
+       style="padding:8px 15px; background:#3498db; color:white; text-decoration:none; border-radius:5px; font-weight:bold;">← Prev</a>
+    {% endif %}
+    <span style="font-weight:bold; color:#555;">Page {{ page }} of {{ total_pages }}</span>
+    {% if page < total_pages %}
+    <a href="{{ url_for('teachers', tab=tab, page=page+1, search=search_query) }}"
+       style="padding:8px 15px; background:#3498db; color:white; text-decoration:none; border-radius:5px; font-weight:bold;">Next →</a>
+    {% endif %}
+</div>
+
 {% endblock %}
