@@ -4,6 +4,14 @@
     <title>School Library - Login</title>
     <link rel="stylesheet" href="/static/style.css">
     <style>
+                /* Library Background */
+        body {
+            background-image: url('/static/library_bg.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+        }
         /* Loading Spinner CSS */
         #loading-overlay {
             position: fixed;
@@ -29,6 +37,13 @@
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         .login-box { display: none; } /* Hide login box until loaded */
     </style>
+            .login-box {
+            background: rgba(255, 255, 255, 0.88) !important;
+            backdrop-filter: blur(8px);
+            border-radius: 14px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.35) !important;
+            padding: 25px !important;
+        }
 </head>
 <body>
 
