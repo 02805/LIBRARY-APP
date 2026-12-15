@@ -55,6 +55,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS books (id SERIAL PRIMARY KEY, school_id INTEGER, title TEXT NOT NULL, author TEXT NOT NULL, isbn TEXT, quantity INTEGER DEFAULT 1, book_code TEXT, condition TEXT DEFAULT 'Good', category TEXT, book_type TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS students (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, class_name TEXT, roll_no TEXT UNIQUE)''')
     c.execute('''CREATE TABLE IF NOT EXISTS teachers (id SERIAL PRIMARY KEY, school_id INTEGER, name TEXT NOT NULL, department TEXT)''')
+        c.execute("ALTER TABLE teachers ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'teacher'")
     c.execute('''CREATE TABLE IF NOT EXISTS loans (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, teacher_id INTEGER, issue_date TEXT, due_date TEXT, return_date TEXT, status TEXT DEFAULT 'issued')''')
     c.execute('''CREATE TABLE IF NOT EXISTS reservations (id SERIAL PRIMARY KEY, school_id INTEGER, book_id INTEGER, student_id INTEGER, reserve_date TEXT, status TEXT DEFAULT 'pending')''')
     c.execute('''CREATE TABLE IF NOT EXISTS admins (id SERIAL PRIMARY KEY, username TEXT UNIQUE, password TEXT)''')
@@ -621,32 +622,173 @@ def export_class_history(class_name):
 # ---------- TEACHERS ----------@app.route('/export_students_pdf')
 @app.route('/teachers')
 def teachers():
-    if 'school_id' not in session: return redirect(url_for('login'))
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
     sid = session['school_id']
-    search_query = request.args.get('search', '')
+    tab = request.args.get('tab', 'teacher')
+    search_query = request.args.get('search', '').strip()
+    page = request.args.get('page', 1, type=int)
+    per_page = 15
+    offset = (page - 1) * per_page
+    role = 'admin' if tab == 'admin' else 'teacher'
+
     conn = get_db()
     c = conn.cursor()
-    if sid == 0:
-        if search_query: c.execute("SELECT * FROM teachers WHERE name ILIKE %s OR department ILIKE %s", ('%' + search_query + '%', '%' + search_query + '%'))
-        else: c.execute("SELECT * FROM teachers")
-    else:
-        if search_query: c.execute("SELECT * FROM teachers WHERE school_id=%s AND (name ILIKE %s OR department ILIKE %s)", (sid, '%' + search_query + '%', '%' + search_query + '%'))
-        else: c.execute("SELECT * FROM teachers WHERE school_id=%s", (sid,))
+
+    where = "WHERE (role=%s OR (role IS NULL AND %s='teacher'))"
+    params = [role, role]
+    if sid != 0:
+        where += " AND school_id=%s"
+        params.append(sid)
+    if search_query:
+        where += " AND (name ILIKE %s OR department ILIKE %s)"
+        params += ['%' + search_query + '%', '%' + search_query + '%']
+
+    c.execute(f"SELECT COUNT(*) FROM teachers {where}", tuple(params))
+    total = c.fetchone()[0]
+    total_pages = max(1, (total + per_page - 1) // per_page)
+
+    c.execute(f"SELECT * FROM teachers {where} ORDER BY name LIMIT %s OFFSET %s",
+              tuple(params) + (per_page, offset))
     all_teachers = c.fetchall()
+
+    stats = {}
+    for t in all_teachers:
+        c.execute("SELECT COUNT(*) FROM loans WHERE teacher_id=%s AND status='issued'", (t['id'],))
+        cur = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM loans WHERE teacher_id=%s", (t['id'],))
+        tot = c.fetchone()[0]
+        stats[t['id']] = {'current': cur, 'total': tot}
+
     conn.close()
-    return render_template('teachers.html', teachers=all_teachers, search_query=search_query)
+    return render_template('staff.html', teachers=all_teachers, stats=stats,
+                           search_query=search_query, tab=tab,
+                           page=page, total_pages=total_pages)
 
 @app.route('/add_teacher', methods=['POST'])
 def add_teacher():
     if 'school_id' not in session: return redirect(url_for('login'))
     sid = session['school_id'] if session['school_id'] != 0 else 999
+    role = request.form.get('role', 'teacher')
     conn = get_db()
     c = conn.cursor()
-    c.execute("INSERT INTO teachers (school_id, name, department) VALUES (%s, %s, %s)", (sid, request.form['name'], request.form['department']))
+    c.execute("INSERT INTO teachers (school_id, name, department, role) VALUES (%s, %s, %s, %s)",
+              (sid, request.form['name'], request.form.get('department', ''), role))
     conn.commit()
     conn.close()
-    log_activity(sid, f"You added teacher '{request.form['name']}'")
-    return redirect(url_for('teachers'))
+    log_activity(sid, f"You added {'administrator' if role=='admin' else 'teacher'} '{request.form['name']}'")
+    return redirect(url_for('teachers', tab=role))
+
+
+@app.route('/edit_teacher/<int:id>', methods=['GET', 'POST'])
+def edit_teacher(id):
+    if 'school_id' not in session: return redirect(url_for('login'))
+    conn = get_db()
+    c = conn.cursor()
+    if request.method == 'POST':
+        c.execute("UPDATE teachers SET name=%s, department=%s, role=%s WHERE id=%s",
+                  (request.form['name'], request.form['department'],
+                   request.form.get('role', 'teacher'), id))
+        conn.commit()
+        conn.close()
+        return redirect(url_for('teachers', tab=request.form.get('role', 'teacher')))
+    c.execute("SELECT * FROM teachers WHERE id=%s", (id,))
+    teacher = c.fetchone()
+    conn.close()
+    return render_template('edit_teacher.html', teacher=teacher)
+
+
+@app.route('/delete_teacher/<int:id>')
+def delete_teacher(id):
+    if 'school_id' not in session: return redirect(url_for('login'))
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT role FROM teachers WHERE id=%s", (id,))
+    row = c.fetchone()
+    role = row['role'] if row else 'teacher'
+    c.execute("SELECT id FROM loans WHERE teacher_id=%s AND status='issued'", (id,))
+    if not c.fetchone():
+        c.execute("DELETE FROM teachers WHERE id=%s", (id,))
+        conn.commit()
+    conn.close()
+    return redirect(url_for('teachers', tab=role or 'teacher'))
+
+
+@app.route('/staff_history/<int:id>')
+def staff_history(id):
+    if 'school_id' not in session: return redirect(url_for('login'))
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM teachers WHERE id=%s", (id,))
+    staff = c.fetchone()
+    c.execute('''SELECT loans.id, loans.issue_date, loans.due_date, loans.return_date, loans.status,
+                        books.title, books.book_code
+                 FROM loans JOIN books ON loans.book_id = books.id
+                 WHERE loans.teacher_id=%s ORDER BY loans.id DESC''', (id,))
+    history = c.fetchall()
+    conn.close()
+    return render_template('staff_history.html', staff=staff, history=history)
+
+
+@app.route('/export_staff_history_pdf/<int:id>')
+def export_staff_history_pdf(id):
+    if 'school_id' not in session: return redirect(url_for('login'))
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT name FROM teachers WHERE id=%s", (id,))
+    row = c.fetchone()
+    staff_name = row['name'] if row else 'Staff'
+    c.execute('''SELECT books.title, books.book_code, loans.issue_date, loans.due_date,
+                        loans.return_date, loans.status
+                 FROM loans JOIN books ON loans.book_id = books.id
+                 WHERE loans.teacher_id=%s ORDER BY loans.id DESC''', (id,))
+    rows = c.fetchall()
+    conn.close()
+    data_rows = []
+    for i, r in enumerate(rows, start=1):
+        data_rows.append([
+            str(i), r['title'] or '', r['book_code'] or '-',
+            r['issue_date'] or '', r['due_date'] or '',
+            r['return_date'] or '-', r['status'] or ''
+        ])
+    pdf = make_custom_pdf(f"BORROWING HISTORY - {staff_name}",
+                          ["NO", "Book Title", "Book Code", "Issue Date",
+                           "Due Date", "Return Date", "Status"],
+                          data_rows)
+    return Response(pdf.getvalue(), mimetype='application/pdf',
+                    headers={"Content-Disposition": f"attachment;filename=staff_{id}_history.pdf"})
+
+
+@app.route('/export_all_staff_history_pdf')
+def export_all_staff_history_pdf():
+    if 'school_id' not in session: return redirect(url_for('login'))
+    sid = session['school_id']
+    conn = get_db()
+    c = conn.cursor()
+    q = '''SELECT teachers.name as staff_name, books.title, books.book_code,
+                  loans.issue_date, loans.due_date, loans.return_date, loans.status
+           FROM loans JOIN books ON loans.book_id = books.id
+           JOIN teachers ON loans.teacher_id = teachers.id
+           {where} ORDER BY teachers.name, loans.id DESC'''
+    if sid == 0:
+        c.execute(q.format(where=""))
+    else:
+        c.execute(q.format(where="WHERE loans.school_id=%s"), (sid,))
+    rows = c.fetchall()
+    conn.close()
+    data_rows = []
+    for i, r in enumerate(rows, start=1):
+        data_rows.append([
+            str(i), r['staff_name'] or '', r['title'] or '', r['book_code'] or '-',
+            r['issue_date'] or '', r['due_date'] or '',
+            r['return_date'] or '-', r['status'] or ''
+        ])
+    pdf = make_custom_pdf("ALL STAFF BORROWING HISTORY",
+                          ["NO", "Staff Name", "Book Title", "Book Code",
+                           "Issue Date", "Due Date", "Return Date", "Status"],
+                          data_rows)
+    return Response(pdf.getvalue(), mimetype='application/pdf',
+                    headers={"Content-Disposition": "attachment;filename=all_staff_history.pdf"})
 
 @app.route('/delete_teacher/<int:id>')
 def delete_teacher(id):
@@ -668,7 +810,7 @@ def loans():
     conn = get_db()
     c = conn.cursor()
     if sid == 0:
-        c.execute("SELECT id, title, book_code FROM books WHERE quantity > 0")
+         c.execute("SELECT id, title, book_code FROM books WHERE quantity > 0")
         all_books = c.fetchall()
         c.execute("SELECT * FROM students ORDER BY name")
         all_students = c.fetchall()
@@ -1201,6 +1343,29 @@ def make_history_pdf(rows):
     buf.seek(0)
     return buf
 
+def make_custom_pdf(title, header, rows):
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
+                            leftMargin=20, rightMargin=20,
+                            topMargin=20, bottomMargin=20)
+    styles = getSampleStyleSheet()
+    elements = [Paragraph(title, styles['Title']), Spacer(1, 12)]
+    data = [header] + rows
+    table = Table(data, repeatRows=1)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#34495e")),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f2f2")]),
+    ]))
+    elements.append(table)
+    doc.build(elements)
+    buf.seek(0)
+    return buf
 
 @app.route('/export_students_pdf')
 def export_students_pdf():
