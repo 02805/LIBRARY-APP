@@ -836,6 +836,11 @@ def cancel_reservation(id):
 
 # ---------- BULK IMPORT ----------
 @app.route('/import_data', methods=['GET', 'POST'])
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.lib import colors
+from reportlab.lib.styles import getSampleStyleSheet
+from io import BytesIO
 def import_data():
     if 'school_id' not in session: return redirect(url_for('login'))
     sid = session['school_id'] if session['school_id'] != 0 else 999
