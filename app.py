@@ -636,7 +636,7 @@ def teachers():
     conn = get_db()
     c = conn.cursor()
 
-        if role == 'admin':
+    if role == 'admin':
         where = "WHERE role='admin'"
         params = []
     else:
@@ -648,6 +648,8 @@ def teachers():
     if search_query:
         where += " AND (name ILIKE %s OR department ILIKE %s)"
         params += ['%' + search_query + '%', '%' + search_query + '%']
+        
+
 
     c.execute(f"SELECT COUNT(*) FROM teachers {where}", tuple(params))
     total = c.fetchone()[0]
