@@ -2,7 +2,7 @@
 {% block content %}
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
     <h2>👨‍🏫 Teachers</h2>
-    <a href="/staff" style="background:#7f8c8d; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬅️ Back to Staff</a>
+    <a href="/dashboard" style="background:#7f8c8d; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬅️ Back to Dashboard</a>
 </div>
 
 <form method="POST" action="/add_teacher" class="add-form">
@@ -18,18 +18,14 @@
 
 <table>
     <tr>
-        <th>ID</th><th>Name</th><th>Department</th><th>Borrowed (Current)</th><th>Total History</th><th>Action</th>
+        <th>ID</th><th>Name</th><th>Department</th><th>Action</th>
     </tr>
     {% for t in teachers %}
     <tr>
         <td>{{ t.id }}</td>
         <td>{{ t.name }}</td>
         <td>{{ t.department }}</td>
-        <td style="color: #e67e22; font-weight: bold;">{{ stats[t.id]['current'] }}</td>
-        <td>{{ stats[t.id]['total'] }}</td>
         <td>
-            <a href="/staff_history/{{ t.id }}" style="color: #27ae60; text-decoration: none; font-weight: bold; margin-right: 10px;">View History</a>
-            <a href="/edit_teacher/{{ t.id }}" style="color: #3498db; text-decoration: none; font-weight: bold; margin-right: 10px;">Edit</a>
             <a href="/delete_teacher/{{ t.id }}" style="color: red; text-decoration: none; font-weight: bold;" onclick="return confirm('Delete this teacher?');">Delete</a>
         </td>
     </tr>
