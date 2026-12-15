@@ -790,17 +790,7 @@ def export_all_staff_history_pdf():
     return Response(pdf.getvalue(), mimetype='application/pdf',
                     headers={"Content-Disposition": "attachment;filename=all_staff_history.pdf"})
 
-@app.route('/delete_teacher/<int:id>')
-def delete_teacher(id):
-    if 'school_id' not in session: return redirect(url_for('login'))
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT id FROM loans WHERE teacher_id=%s AND status='issued'", (id,))
-    if not c.fetchone():
-        c.execute("DELETE FROM teachers WHERE id=%s", (id,))
-        conn.commit()
-    conn.close()
-    return redirect(url_for('teachers'))
+
 
 # ---------- LOANS ----------
 @app.route('/loans')
