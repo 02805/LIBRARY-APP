@@ -3,10 +3,18 @@
 
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
     <h2>🎓 Students by Class</h2>
-    <div style="display:flex; gap:10px;">
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/export_students_pdf"
+           style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">
+           📄 Download Student List (PDF)
+        </a>
+        <a href="/export_borrowing_history_pdf"
+           style="background:#e67e22; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">
+           📄 Download Borrowing History (PDF)
+        </a>
         <a href="/export_students"
            style="background:#27ae60; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">
-           📤 Export All Students
+           📤 Export CSV
         </a>
         <a href="/delete_all_students"
            style="background:#e74c3c; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;"
