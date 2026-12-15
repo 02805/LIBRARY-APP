@@ -809,8 +809,8 @@ def loans():
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
-    if sid == 0:
-         c.execute("SELECT id, title, book_code FROM books WHERE quantity > 0")
+        if sid == 0:
+        c.execute("SELECT id, title, book_code FROM books WHERE quantity > 0")
         all_books = c.fetchall()
         c.execute("SELECT * FROM students ORDER BY name")
         all_students = c.fetchall()
@@ -827,7 +827,6 @@ def loans():
         all_teachers = c.fetchall()
         c.execute('''SELECT loans.id, loans.issue_date, loans.due_date, loans.return_date, loans.status, books.title, books.book_code, students.name as student_name, students.class_name, teachers.name as teacher_name, teachers.department
             FROM loans JOIN books ON loans.book_id = books.id LEFT JOIN students ON loans.student_id = students.id LEFT JOIN teachers ON loans.teacher_id = teachers.id WHERE loans.school_id = %s ORDER BY loans.id DESC''', (sid,))
-    all_loans = c.fetchall()
     processed_active = []
     processed_history = []
     today = date.today()
