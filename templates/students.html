@@ -2,6 +2,12 @@
 {% block content %}
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
     <h2>🎓 Students by Class</h2>
+    <div style="margin-bottom: 15px;">
+    <a href="{{ url_for('export_class_students_pdf', class_name=class_name) }}"
+       style="background:#2980b9; color:white; padding:8px 12px; text-decoration:none; border-radius:5px; font-weight:bold; font-size:14px;">
+       📄 Download Class Students (PDF)
+    </a>
+</div>
     <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <a href="/export_students_pdf"
            style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">
