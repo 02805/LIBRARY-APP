@@ -1095,11 +1095,35 @@ def reports():
     c.execute(f"SELECT students.name, students.class_name, COUNT(loans.id) as borrow_count FROM loans JOIN students ON loans.student_id = students.id {where_clause} GROUP BY students.id, students.name, students.class_name ORDER BY borrow_count DESC LIMIT 1", params)
     top_student = c.fetchone()
     c.execute(f"SELECT teachers.name, teachers.department, COUNT(loans.id) as borrow_count FROM loans JOIN teachers ON loans.teacher_id = teachers.id {where_clause} GROUP BY teachers.id, teachers.name, teachers.department ORDER BY borrow_count DESC LIMIT 1", params)
-    top_teacher = c.fetchone()
-    conn.close()
-    return render_template('reports.html', overdue=overdue_books, monthly_count=monthly_issued, most_borrowed=most_borrowed_book, active_class=most_active_class, top_student=top_student, top_teacher=top_teacher)
+        # Monthly loans for the last 6 months (for Chart.js)
+    chart_labels = []
+    chart_counts = []
+    today_d = date.today()
+    for i in range(5, -1, -1):
+        y = today_d.year
+        m = today_d.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        ym = f"{y:04d}-{m:02d}"
+        chart_labels.append(ym)
+        if sid == 0:
+            c.execute("SELECT COUNT(*) FROM loans WHERE issue_date LIKE %s", (ym + "%",))
+        else:
+            c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND issue_date LIKE %s", (sid, ym + "%"))
+        chart_counts.append(c.fetchone()[0])
 
-@app.route('/export_overdue')
+    conn.close()
+    return render_template('reports.html',
+                           overdue=overdue_books,
+                           monthly_count=monthly_issued,
+                           most_borrowed=most_borrowed_book,
+                           active_class=most_active_class,
+                           top_student=top_student,
+                           top_teacher=top_teacher,
+                           chart_labels=chart_labels,
+                           chart_counts=chart_counts)  
+    @app.route('/export_overdue')
 def export_overdue():
     if 'school_id' not in session: return redirect(url_for('login'))
     sid = session['school_id']
