@@ -1,6 +1,34 @@
 {% extends 'base.html' %}
 
 {% block content %}
+<div style="margin-top:30px; padding:20px; background:white; border-radius:12px; box-shadow:0 4px 15px rgba(0,0,0,0.08);">
+    <h3 style="margin-bottom:15px; color:#2c3e50;">📊 Monthly Borrowing Trend (Last 6 Months)</h3>
+    <canvas id="monthlyChart" height="100"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const ctx = document.getElementById('monthlyChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: {{ chart_labels | tojson }},
+            datasets: [{
+                label: 'Books Borrowed',
+                data: {{ chart_counts | tojson }},
+                backgroundColor: 'rgba(52, 152, 219, 0.7)',
+                borderColor: 'rgba(52, 152, 219, 1)',
+                borderWidth: 2,
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+        }
+    });
+</script>
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
     <h2>📊 Library Reports & Analytics</h2>
     <a href="/export_monthly" style="background:#8e44ad; color:white; padding:10px 15px; text-decoration:none; border-radius:5px; font-weight:bold;">⬇️ Download Monthly Report (CSV)</a>
