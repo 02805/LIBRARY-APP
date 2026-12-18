@@ -148,20 +148,24 @@ def notifications_page():
 # ---------- DASHBOARD ----------
 @app.route('/dashboard')
 def dashboard():
-    if 'school_id' not in session: return redirect(url_for('login'))
+    if 'school_id' not in session:
+        return redirect(url_for('login'))
     sid = session['school_id']
     conn = get_db()
     c = conn.cursor()
+    today_str = date.today().strftime("%Y-%m-%d")
+
     if sid == 0:
         c.execute("SELECT SUM(quantity) FROM books")
         book_count = c.fetchone()[0] or 0
         c.execute("SELECT COUNT(*) FROM students")
         student_count = c.fetchone()[0]
-        c.execute("SELECT COUNT(*) FROM teachers")
+        c.execute("SELECT COUNT(*) FROM teachers WHERE role='admin'")
+        admin_count = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM teachers WHERE role!='admin' OR role IS NULL OR role=''")
         teacher_count = c.fetchone()[0]
         c.execute("SELECT COUNT(*) FROM loans WHERE status='issued'")
         loan_count = c.fetchone()[0]
-        today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE status='issued' AND due_date < %s", (today_str,))
         overdue_count = c.fetchone()[0]
     else:
@@ -169,16 +173,23 @@ def dashboard():
         book_count = c.fetchone()[0] or 0
         c.execute("SELECT COUNT(*) FROM students WHERE school_id=%s", (sid,))
         student_count = c.fetchone()[0]
-        c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s", (sid,))
+        c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s AND role='admin'", (sid,))
+        admin_count = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM teachers WHERE school_id=%s AND (role!='admin' OR role IS NULL OR role='')", (sid,))
         teacher_count = c.fetchone()[0]
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued'", (sid,))
         loan_count = c.fetchone()[0]
-        today_str = date.today().strftime("%Y-%m-%d")
         c.execute("SELECT COUNT(*) FROM loans WHERE school_id=%s AND status='issued' AND due_date < %s", (sid, today_str))
         overdue_count = c.fetchone()[0]
-    conn.close()
-    return render_template('dashboard.html', books=book_count, students=student_count, teachers=teacher_count, loans=loan_count, overdue=overdue_count)
 
+    conn.close()
+    return render_template('dashboard.html',
+                           books=book_count,
+                           students=student_count,
+                           teachers=teacher_count,
+                           admins=admin_count,
+                           loans=loan_count,
+                           overdue=overdue_count)
 # ---------- BOOKS ----------
 @app.route('/books')
 def books():
