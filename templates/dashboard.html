@@ -71,8 +71,9 @@
 
     .card-loans { border-color: #e67e22; }
     .card-loans h3 { color: #e67e22; }
+    .card-admins { border-color: #9b59b6; }
+    .card-admins h3 { color: #9b59b6; }
 </style>
-
 <div class="colorful-grid">
     <a href="/books" class="stat-card card-books">
         <h3>{{ books|int }}</h3>
@@ -83,7 +84,11 @@
         <h3>{{ students }}</h3>
         <p>🎓 Students</p>
     </a>
-
+    
+        <a href="/teachers?tab=admin" class="stat-card card-admins">
+            <h3>{{ admins }}</h3>
+            <p>🛡️ Administrators</p>
+        </a>
     <a href="/teachers" class="stat-card card-teachers">
         <h3>{{ teachers }}</h3>
         <p>👨‍🏫 Teachers</p>
