@@ -1123,7 +1123,7 @@ def reports():
                            top_teacher=top_teacher,
                            chart_labels=chart_labels,
                            chart_counts=chart_counts)  
-    @app.route('/export_overdue')
+@app.route('/export_overdue')
 def export_overdue():
     if 'school_id' not in session: return redirect(url_for('login'))
     sid = session['school_id']
